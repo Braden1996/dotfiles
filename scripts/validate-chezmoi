@@ -193,19 +193,27 @@ grep -Fq 'IdentityFile ~/.ssh/id_github_auth.pub' "$ssh_config"
 # identities own credentials, which only the vault knows.
 grep -Fq 'Include ~/.ssh/config.d/*.conf' "$ssh_config"
 # Expired agent keys are reloaded before GitHub connections and signatures.
-grep -Eq '^Match originalhost github\.com,github-\* exec ".*/\.local/libexec/braden-dots/identity preflight"$' "$ssh_config"
+grep -Eq '^Match originalhost github\.com,github-\*(,!github-personal)? exec ".*/\.local/libexec/braden-dots/identity preflight"$' "$ssh_config"
 grep -Eq '^[[:space:]]*program = /.*/\.local/libexec/braden-dots/ssh-sign$' "$home_dir/.gitconfig"
 if grep -Eq 'ssh/config\.d' <<<"$managed_targets"; then
 	echo "per-account ssh blocks must not be managed by chezmoi" >&2
 	exit 1
 fi
 
-# Neither profile may pin an agent socket. The 1Password SSH agent asks approval
-# per client, which no unattended process can answer, so pinning it would stop
-# agent harnesses and CI from pushing or signing at all.
-if grep -Fq 'IdentityAgent' "$ssh_config"; then
-	echo "no profile may pin an agent socket: it would gate unattended pushes" >&2
-	exit 1
+# Only the work Mac's personal route uses the isolated session agent.
+gate_source="$home_dir/.local/libexec/braden-dots/personal-github.swift"
+if [[ "$profile" == work && "$(uname -s)" == Darwin ]]; then
+	[[ -f "$gate_source" ]]
+	grep -Fq 'IdentityAgent ~/.ssh/braden-personal/agent' "$ssh_config"
+	grep -Fq 'ProxyCommand /usr/bin/false' "$ssh_config"
+	grep -Fq 'github.com,github-*,!github-personal exec' "$ssh_config"
+	grep -Fq 'personal-ssh || exit 1' "$home_dir/.local/libexec/braden-dots/ssh-sign"
+else
+	[[ ! -e "$gate_source" ]]
+	if grep -Fq 'IdentityAgent' "$ssh_config"; then
+		echo "ordinary profiles must not pin an SSH agent" >&2
+		exit 1
+	fi
 fi
 
 # Seeded above the way `braden-dots identity sync` would write it. chezmoi must not
@@ -314,6 +322,32 @@ if command -v ssh >/dev/null 2>&1; then
 		echo "the generated ~/.ssh/config does not parse:" >&2
 		echo "$ssh_parse" >&2
 		exit 1
+	fi
+	if [[ "$profile" == work && "$(uname -s)" == Darwin ]]; then
+		# Replace Match exec with a controlled result. Do not start a real gate.
+		for result in true false; do
+			sed -E "s|exec \"[^\"]*/identity personal-ssh\"|exec \"/usr/bin/$result\"|" \
+				"$ssh_config" >"$temp_root/ssh-test"
+			route=$(ssh -G -F "$temp_root/ssh-test" github-personal 2>/dev/null)
+			if [[ "$result" == true ]]; then
+				grep -Eq '^identityagent .*braden-personal/agent$' <<<"$route"
+			else
+				grep -q '^proxycommand /usr/bin/false$' <<<"$route"
+			fi
+		done
+		# A denied signing request must stop before ssh-keygen.
+		mkdir "$temp_root/sign"
+		cp "$home_dir/.local/libexec/braden-dots/ssh-sign" "$temp_root/sign/ssh-sign"
+		# shellcheck disable=SC2016 # The fake identity records its own argument.
+		printf '#!/bin/sh\necho "$1" >>"%s"\nexit 1\n' "$temp_root/sign/calls" >"$temp_root/sign/identity"
+		printf '#!/bin/sh\ntouch "%s"\n' "$temp_root/sign/unexpected" >"$temp_root/sign/ssh-keygen"
+		chmod +x "$temp_root/sign/identity" "$temp_root/sign/ssh-keygen"
+		if PATH="$temp_root/sign:$PATH" "$temp_root/sign/ssh-sign" -Y sign -f "$home_dir/.ssh/id_github_sign_personal.pub"; then
+			echo "personal signing ignored a denied approval" >&2
+			exit 1
+		fi
+		grep -qx personal-ssh "$temp_root/sign/calls"
+		[[ ! -e "$temp_root/sign/unexpected" ]]
 	fi
 fi
 

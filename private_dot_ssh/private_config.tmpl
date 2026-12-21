@@ -30,6 +30,21 @@ Included first so a per-account alias wins: ssh takes the first value it sees
 for each keyword. These blocks are written by `braden-dots identity sync` from the
 vault, because only it knows which identities own credentials.
 */}}
+{{ if and (eq .chezmoi.os "darwin") (eq $backend "service-account") -}}
+# These settings must win even over an old generated alias. A refusal or
+# missing helper stops the connection, including when preflight is disabled.
+Match originalhost github-personal !exec "{{ joinPath .chezmoi.homeDir ".local/libexec/braden-dots/identity" }} personal-ssh"
+  ProxyCommand /usr/bin/false
+  IdentityAgent none
+Host github-personal
+  HostName github.com
+  User git
+  IdentityAgent ~/.ssh/braden-personal/agent
+  # The generated host block supplies IdentityFile and IdentitiesOnly.
+  ForwardAgent no
+  ControlPath none
+Host *
+{{ end -}}
 Include ~/.ssh/config.d/*.conf
 
 {{/*
@@ -40,7 +55,7 @@ keys instead, silently when they are already loaded, and always exits non-zero
 so this block stays empty. It sits after the Include because an Include inside
 a Match block would become conditional on it. BRADEN_DOTS_PREFLIGHT=0 skips it.
 */}}
-Match originalhost github.com,github-* exec "{{ joinPath .chezmoi.homeDir ".local/libexec/braden-dots/identity" }} preflight"
+Match originalhost github.com,github-*{{ if and (eq .chezmoi.os "darwin") (eq $backend "service-account") }},!github-personal{{ end }} exec "{{ joinPath .chezmoi.homeDir ".local/libexec/braden-dots/identity" }} preflight"
 
 Host github.com
   HostName github.com

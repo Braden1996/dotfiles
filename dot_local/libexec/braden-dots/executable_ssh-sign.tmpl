@@ -1,0 +1,25 @@
+#!/bin/sh
+
+# Git's gpg.ssh.program. Work keys expire from the ssh-agent, after which
+# `ssh-keygen -Y sign` fails with errors about loading the .pub file that send
+# agents towards disabling signing. Reload expired keys first; verification and
+# every other ssh-keygen use pass straight through.
+case " $* " in
+*" -Y sign "*)
+{{- if and (eq .chezmoi.os "darwin") (eq .machineType "work") }}
+	# Git supplies the selected public signing key with -f. Keep the ordinary
+	# agent untouched, even if Git is invoked outside an SSH connection.
+	for arg in "$@"; do
+		case "$arg" in
+		*/id_github_sign_personal.pub | id_github_sign_personal.pub)
+			"${0%/*}/identity" personal-ssh || exit 1
+			export SSH_AUTH_SOCK="{{ joinPath .chezmoi.homeDir ".ssh/braden-personal/agent" }}"
+			exec ssh-keygen "$@"
+			;;
+		esac
+	done
+{{- end }}
+	"${0%/*}/identity" preflight || :
+	;;
+esac
+exec ssh-keygen "$@"

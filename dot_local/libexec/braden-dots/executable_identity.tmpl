@@ -42,6 +42,8 @@ readonly SSH_INCLUDE_DIR={{ joinPath .chezmoi.homeDir .credentials.sshIncludeDir
 readonly GIT_NAME={{ .gitName | quote }}
 readonly DEFAULT_EMAIL={{ .defaultEmail | quote }}
 readonly DEFAULT_GITHUB_USER={{ get . "defaultGitHubUser" | default "" | quote }}
+readonly WORK_MAC={{ and (eq .chezmoi.os "darwin") (eq $backend "service-account") }}
+readonly PERSONAL_LOGIN={{ .dotfilesSource.owner | quote }}
 readonly MACHINE_TYPE={{ .machineType | quote }}
 readonly TOKEN_ITEM_PREFIX={{ .credentials.tokenItemPrefix | quote }}
 readonly PUBLIC_FIELD={{ .credentials.publicKeyField | quote }}
@@ -84,6 +86,11 @@ Commands:
                           --target <owner/repo> [--vault <vault>]
                           [--profile ci-reader|pr-maintainer] [--expires-in <days>]
                           [--no-open] [--yes]
+{{- if and (eq .chezmoi.os "darwin") (eq $backend "service-account") }}
+  personal-setup VAULT_ID   Enroll this Mac's separate personal vault
+  personal-status           Check the Touch ID window without unlocking
+  personal-lock             End the personal GitHub session immediately
+{{- end }}
   store-token   Store the service account token in the macOS keychain (work only)
   status [--repo PATH] [--json]
                 Report backend, agent, effective author, signing key and SSH route
@@ -472,6 +479,10 @@ cmd_status_human_base() {
     fi
     account_auth_key="$(recorded_key "$account_auth_file")"
     account_sign_key="$(recorded_key "$account_sign_file")"
+    if personal_slug "$account_slug"; then
+      note "personal GitHub uses a separate Touch ID session. Check identity personal-status."
+      continue
+    fi
     if agent_holds_key "$account_auth_key"; then
       pass "the agent holds the '$account_slug' authentication key"
     else
@@ -515,6 +526,7 @@ managed_key_state() {
     "$SSH_DIR"/id_github_auth_*.pub \
     "$SSH_DIR"/id_github_sign_*.pub; do
     [[ -r "$key_file" ]] || continue
+    if [[ "$WORK_MAC" == true && "$key_file" == *_personal.pub ]]; then continue; fi
     key_type=""
     key_data=""
     read -r key_type key_data _ <"$key_file" || true
@@ -809,6 +821,63 @@ cmd_status() {
   else
     cmd_status_human
   fi
+}
+
+# The ordinary service account never reads a personal key or API credential.
+# The native helper is only installed on work Macs. Build locally on first use.
+personal_gate() {
+  [[ "$WORK_MAC" == true ]] || { fail "Personal sessions are only for work Macs."; return 1; }
+  require_safe_machine || return 1
+  local action="$1" source binary tmp
+  shift
+  source="${0%/*}/personal-github.swift"
+  binary="${0%/*}/personal-github"
+  if [[ ! -x "$binary" || "$source" -nt "$binary" ]]; then
+    tmp="$(mktemp "$binary.XXXXXXXX")" || return 1
+    if ! /usr/bin/xcrun swiftc -O "$source" -o "$tmp" || ! mv -f "$tmp" "$binary"; then
+      rm -f "$tmp"
+      fail "Cannot build the personal GitHub helper. Check Xcode Command Line Tools."
+      return 1
+    fi
+  fi
+  "$binary" "$action" "$MACHINE" "$@"
+}
+
+personal_slug() {
+  [[ "$WORK_MAC" == true && "$1" == personal ]]
+}
+
+check_personal_vault() {
+  local id="$1" items kind
+  [[ "$id" =~ ^[a-z0-9]{26}$ ]] || { fail "Use the separate personal vault ID."; return 1; }
+  if ! op_run vault list --format json 2>/dev/null |
+    jq -e --arg id "$id" 'type == "array" and length > 0 and all(.[]; .id != $id)' >/dev/null; then
+    fail "Cannot confirm the unattended work account is excluded from the personal vault."
+    return 1
+  fi
+  items="$(vault_items_json)" || return 1
+  for kind in auth sign token; do
+    if item_title_exists_in_json "$items" "$(account_item_title "$kind" "$MACHINE" personal)"; then
+      fail "Remove personal credentials from the unattended work vault before enrollment."
+      return 1
+    fi
+  done
+}
+
+cmd_personal_setup() {
+  [[ "$WORK_MAC" == true && $# == 1 ]] || { fail "Work Mac usage: identity personal-setup VAULT_ID"; return 2; }
+  require_safe_machine && require_vault && check_personal_vault "$1" || return 1
+  personal_gate enroll "$1" || return 1
+  pass "Touch ID enrollment verified. Run braden-dots init to sync routing."
+}
+
+# Public halves are captured at enrollment so ordinary sync and status are
+# silent. Re-enroll after a key rotation. Never fall back to the work vault.
+personal_public() {
+  jq -er --arg machine "$MACHINE" --arg field "$1" '
+    select(.machine == $machine) | .[$field] |
+    select(type == "string" and test("^ssh-ed25519 [a-zA-Z0-9+/=]+( [^\\r\\n]*)?$"))
+  ' "$SSH_DIR/braden-personal/enrollment.json" 2>/dev/null
 }
 
 cmd_ensure() {
@@ -1382,6 +1451,10 @@ valid_slug() {
 }
 
 require_safe_machine() {
+  if [[ "$WORK_MAC" == true ]] && [[ "$(printf '%s' "$DEFAULT_GITHUB_USER" | tr '[:upper:]' '[:lower:]')" == "$(printf '%s' "$PERSONAL_LOGIN" | tr '[:upper:]' '[:lower:]')" ]]; then
+    fail "Use the work login for github.com and the personal identity for $PERSONAL_LOGIN."
+    return 1
+  fi
   if ! valid_slug "$MACHINE"; then
     fail "configured machine name '$MACHINE' is unsafe for key item titles"
     note "Use letters, numbers, dot, underscore and hyphen, starting with a"
@@ -2038,9 +2111,19 @@ cmd_sync_identities() {
       rm -rf -- "$staged_root"
       return 1
     fi
-    if [[ -n "$auth_id" && -n "$sign_id" ]]; then
-      auth_key="$(read_public_key "$auth_id")"
-      sign_key="$(read_public_key "$sign_id")"
+    if personal_slug "$slug" || [[ -n "$auth_id" && -n "$sign_id" ]]; then
+      if personal_slug "$slug"; then
+        if [[ -n "$auth_id$sign_id" ]] ||
+          item_title_exists_in_json "$items" "$(account_item_title token "$MACHINE" personal)" ||
+          ! auth_key="$(personal_public auth)" || ! sign_key="$(personal_public sign)"; then
+          fail "Separate the personal credentials and run braden-dots identity personal-setup VAULT_ID."
+          rm -rf -- "$staged_root"
+          return 1
+        fi
+      else
+        auth_key="$(read_public_key "$auth_id")"
+        sign_key="$(read_public_key "$sign_id")"
+      fi
       if [[ -z "$auth_key" || -z "$sign_key" ]]; then
         fail "could not read both account keys for identity '$slug'"
         rm -rf -- "$staged_root"
@@ -2302,7 +2385,7 @@ cmd_sync_signers() {
   # Keep a slug-to-email map for account-specific signing keys. Trusting every
   # key for every email would let a key registered to one GitHub account verify
   # locally as another identity.
-  local identity_data="" identity_rows_data identity_id slug email
+  local personal_email="" identity_data="" identity_rows_data identity_id slug email
   identity_rows_data="$(identity_rows)" || return 1
   while IFS="$(printf '\t')" read -r identity_id slug; do
     [[ -n "$identity_id" ]] || continue
@@ -2314,6 +2397,11 @@ cmd_sync_signers() {
       fail "identity '$slug' is not safe for the signing trust store"
       return 1
     fi
+    if personal_slug "$slug"; then
+      # A work signing key must never vouch for the personal principal.
+      personal_email="$email"
+      continue
+    fi
     identity_data+="${identity_data:+$'\n'}$slug"$'\t'"$email"
   done <<<"$identity_rows_data"
 
@@ -2321,6 +2409,16 @@ cmd_sync_signers() {
   staged="$(mktemp "${TMPDIR:-/tmp}/allowed-signers.XXXXXX")" || return 1
 
   local item_id title key principal count=0 mapping_count=0
+  if [[ -n "$personal_email" ]]; then
+    if ! key="$(personal_public sign)"; then
+      rm -f -- "$staged"
+      fail "Personal signing key unavailable. Check Touch ID enrollment."
+      return 1
+    fi
+    printf '%s %s\n' "$personal_email" "$key" >>"$staged"
+    mapping_count=1
+    count=1
+  fi
   while IFS="$(printf '\t')" read -r item_id title; do
     [[ -n "$item_id" ]] || continue
     if [[ "$BACKEND" == "service-account" ]]; then
@@ -2455,6 +2553,7 @@ cmd_load() {
       exit_code=1
       continue
     fi
+    if personal_slug "$slug"; then continue; fi
     auth_title="$(account_item_title auth "$MACHINE" "$slug")"
     sign_title="$(account_item_title sign "$MACHINE" "$slug")"
     if ! auth_id="$(item_id_from_json "$items" "$auth_title")" ||
@@ -2512,6 +2611,9 @@ cmd_load() {
 
 cmd_unload() {
   require_command ssh-add || return 1
+  if [[ "$WORK_MAC" == true && -S "$SSH_DIR/braden-personal/control" ]]; then
+    personal_gate lock || return 1
+  fi
 
   local key key_file removed=0 failed=0 recorded=0
   for key_file in \
@@ -2596,12 +2698,20 @@ cmd_store_token() {
 # fed through a here-string, which bash 3.2 backs with a temporary file. jq
 # validates both values, so only whitespace-free values reach the shell and a
 # tab can separate them.
+read_api_item() {
+  if [[ "$WORK_MAC" == true && "$1" == "$(account_item_title token "$MACHINE" personal)" ]]; then
+    personal_gate api
+  else
+    op_run item get "$1" --vault "$VAULT" --format json --reveal 2>/dev/null
+  fi
+}
+
 fetch_token_item() {
   local title="$1" fields tab=$'\t'
   FETCHED_TOKEN=""
   FETCHED_TOKEN_USER=""
   if ! fields="$(
-    op_run item get "$title" --vault "$VAULT" --format json --reveal 2>/dev/null |
+    read_api_item "$title" |
       jq -r --arg user "$TOKEN_USER_FIELD" --arg token "$TOKEN_FIELD" '
         def field($label):
           ([.fields[]? | select(.label == $label) | .value // ""] | first) // "";
@@ -2613,7 +2723,7 @@ fetch_token_item() {
         else "ok\t\($expiry)\t\($u)\t\($t)" end
       '
   )" || [[ -z "$fields" ]]; then
-    fail "could not read $title from $VAULT"
+    fail "could not read $title from its assigned vault"
     return 1
   fi
   case "$fields" in
@@ -2648,6 +2758,15 @@ fetch_token_item() {
     return 1
   fi
   FETCHED_TOKEN_USER="${fields%%"$tab"*}"
+  if [[ "$WORK_MAC" == true ]]; then
+    local personal_user=0 personal_title=0
+    [[ "$(printf '%s' "$FETCHED_TOKEN_USER" | tr '[:upper:]' '[:lower:]')" == "$(printf '%s' "$PERSONAL_LOGIN" | tr '[:upper:]' '[:lower:]')" ]] && personal_user=1
+    [[ "$title" == "$(account_item_title token "$MACHINE" personal)" ]] && personal_title=1
+    if ((personal_user != personal_title)); then
+      fail "Personal GitHub requires the separate personal route and $PERSONAL_LOGIN login."
+      return 1
+    fi
+  fi
   FETCHED_TOKEN="${fields#*"$tab"}"
 }
 
@@ -2738,6 +2857,10 @@ cmd_token() {
   fi
 
   require_safe_machine >&2 || return 1
+  if personal_slug "$slug"; then
+    fail "Use identity gh for Touch ID protected credentials."
+    return 1
+  fi
   [[ -p /dev/stdout ]] || { fail "Use identity gh or a pipe, not a terminal or file."; return 1; }
   fetch_token_item "$title" || return 1
   printf '%s' "$FETCHED_TOKEN"
@@ -2771,6 +2894,10 @@ cmd_token_setup() {
       --target "$target" --profile "$profile" || return 1
   fi
   if ! cmd_token_check --repo "$repo"; then
+    if personal_slug "$RESOLVED_GITHUB_IDENTITY"; then
+      note "Check personal-setup, Touch ID and '$RESOLVED_TOKEN_TITLE' in the separate personal vault."
+      return 1
+    fi
     note "Review '$RESOLVED_TOKEN_TITLE' in '$VAULT' for $target."
     if [[ "$BACKEND" == service-account || -n "$RESOLVED_GITHUB_IDENTITY" ]]; then
       note "For a missing item, run on a trusted personal Mac with the correct login:"
@@ -2983,6 +3110,14 @@ main() {
     setup) cmd_setup "$@" ;;
     provision) cmd_provision "$@" ;;
     provision-token) cmd_provision_token "$@" ;;
+    personal-setup) cmd_personal_setup "$@" ;;
+    personal-status) personal_gate status ;;
+    personal-lock) personal_gate lock ;;
+    personal-ssh)
+      [[ -r "$SSH_DIR/id_github_auth_personal.pub" && -r "$SSH_DIR/id_github_sign_personal.pub" ]] ||
+        { fail "Personal GitHub needs enrollment and identity sync."; return 1; }
+      personal_gate ssh
+      ;;
     store-token) cmd_store_token ;;
     status) cmd_status "$@" ;;
     ensure) cmd_ensure "$@" ;;

@@ -212,6 +212,13 @@ case "${1:-} ${2:-}" in
 "account list")
 	printf '[]\n'
 	;;
+"vault list")
+	if [[ -n "${FAKE_SHARED_VAULT:-}" ]]; then
+		echo '[{"id":"abcdefghijklmnopqrstuvwxyz"}]'
+	else
+		echo '[{"id":"work-only"}]'
+	fi
+	;;
 "vault get")
 	vault=${3:-}
 	if [[ " $* " == *" --format json "* ]]; then
@@ -714,6 +721,12 @@ EOF
 		--no-tty \
 		--source "$repo_root" \
 		--file "$repo_root/dot_local/libexec/braden-dots/executable_identity.tmpl" >"$output"
+	# Keep non-Mac work coverage on every runner. Render a separate work Mac
+	# fixture below so Linux CI also exercises mandatory personal approval.
+	if [[ "$profile" == work ]]; then
+		sed "s/^readonly WORK_MAC=.*/readonly WORK_MAC=${6:-false}/" "$output" >"$output.platform"
+		mv "$output.platform" "$output"
+	fi
 	chmod +x "$output"
 }
 
@@ -1688,6 +1701,73 @@ test_preflight_backs_off_after_failure() {
 		"a skipped retry should still explain the remedy"
 }
 
+test_work_mac_approval() {
+	new_case work-mac-approval
+	local work_mac="$temp_root/mac/identity-work" home="$temp_root/home-work"
+	local gate="$temp_root/mac/personal-github"
+	mkdir -p "$temp_root/mac" "$home/.ssh/braden-personal"
+	render_helper work ci-work "Target<>Vault" "$work_mac" default-account true
+	cat >"$gate" <<'GATE'
+#!/usr/bin/env bash
+echo "$1" >>"$FAKE_STATE/requests"
+[[ -z "${FAKE_DENY:-}" ]] || exit 1
+case "$1" in
+api) printf '%s\n' '{"fields":[{"label":"username","value":"Braden1996"},{"label":"credential","value":"fixture-scoped-correct"}]}' ;;
+ssh | lock | status | enroll) ;;
+*) exit 1 ;;
+esac
+GATE
+	chmod +x "$gate"
+	seed_item base-auth "SSH Key" "GitHub Machine Auth (ci-work)" \
+		"Target<>Vault" "ssh-ed25519 TEST-base-auth base-auth"
+	seed_item base-sign "SSH Key" "GitHub Machine Sign (ci-work)" \
+		"Target<>Vault" "ssh-ed25519 TEST-base-sign base-sign"
+	seed_item identity-personal "Secure Note" "Git Identity (personal)" \
+		"Target<>Vault" "" "personal@example.com" "Braden1996/**"
+	if run_helper "$work_mac" sync >/dev/null 2>&1; then
+		fail "an unenrolled work Mac cannot use the default keys for a personal identity"
+	fi
+	local vault=abcdefghijklmnopqrstuvwxyz
+	if FAKE_SHARED_VAULT=1 run_helper "$work_mac" personal-setup "$vault" >/dev/null 2>&1; then
+		fail "work vault access overlaps personal vault"
+	fi
+	[[ ! -e "$FAKE_STATE/requests" ]] || fail "enrollment before vault separation"
+	run_helper "$work_mac" personal-setup "$vault" >/dev/null
+	assert_contains "$FAKE_STATE/requests" enroll "enrollment after checking vault access"
+	echo '{"machine":"ci-work","auth":"ssh-ed25519 AAAA","sign":"ssh-ed25519 BBBB"}' >"$home/.ssh/braden-personal/enrollment.json"
+	: >"$FAKE_STATE/requests"
+	run_helper "$work_mac" sync >/dev/null
+	assert_contains "$home/.ssh/allowed_signers" "personal@example.com ssh-ed25519 BBBB" "enrolled signing key"
+	assert_not_contains "$home/.ssh/allowed_signers" "personal@example.com ssh-ed25519 TEST" "work keys cannot verify personal signatures"
+	assert_contains "$home/.ssh/config.d/10-personal.conf" "Host github-personal" "personal SSH route"
+	seed_item legacy "SSH Key" "GitHub Machine Auth (ci-work personal)" \
+		"Target<>Vault" "ssh-ed25519 TEST-legacy"
+	seed_item legacy-sign "SSH Key" "GitHub Machine Sign (ci-work personal)" \
+		"Target<>Vault" "ssh-ed25519 TEST-legacy-sign"
+	seed_item legacy-api "API Credential" "GitHub Machine PAT (ci-work personal)" \
+		"Target<>Vault" "" "" "" "Braden1996" "fixture-scoped-correct"
+	if run_helper "$work_mac" sync >/dev/null 2>&1; then fail "accepted shared vault"; fi
+	export FAKE_AGENT_STATEFUL=1
+	run_helper "$work_mac" ensure >/dev/null
+	run_helper "$work_mac" preflight >/dev/null 2>&1 || true
+	assert_eq 2 "$(wc -l <"$FAKE_STATE/ssh-adds" | tr -d ' ')" "only work keys should auto-load"
+	assert_not_contains "$FAKE_STATE/ssh-adds" legacy "work agent must never receive personal keys"
+	[[ ! -s "$FAKE_STATE/requests" ]] || fail "ordinary sync or ensure triggered Touch ID"
+	: >"$FAKE_STATE/op-calls"
+	if FAKE_DENY=1 run_helper "$work_mac" gh personal -- pr create >/dev/null 2>&1; then
+		fail "denial fell through to a legacy PAT"
+	fi
+	if FAKE_DENY=1 run_helper "$work_mac" personal-ssh >/dev/null 2>&1; then fail "ignored SSH denial"; fi
+	if run_helper "$work_mac" token personal 2>/dev/null | cat >/dev/null; then fail "personal raw token exposed"; fi
+	[[ ! -s "$FAKE_STATE/gh-calls" && ! -s "$FAKE_STATE/op-calls" ]] || fail "denial reached gh or work vault"
+	run_helper "$work_mac" gh personal -- pr create >/dev/null
+	assert_contains "$FAKE_STATE/gh-contexts" scoped-correct "approved request uses the verified personal account"
+	[[ ! -s "$FAKE_STATE/op-calls" ]] || fail "approved request reached work vault"
+	run_helper "$work_mac" personal-lock >/dev/null
+	assert_contains "$FAKE_STATE/requests" lock "manual session termination"
+	assert_tokens_not_logged
+}
+
 run_test() {
 	local name=$1
 	shift
@@ -1696,6 +1776,7 @@ run_test() {
 	printf 'ok\n'
 }
 
+run_test "work Mac separates personal access" test_work_mac_approval
 run_test "default provision" test_default_provision
 run_test "identity provision" test_identity_provision
 run_test "default API token provision" test_default_token_provision

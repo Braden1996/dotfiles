@@ -9,8 +9,8 @@ signItemPrefix = "GitHub Machine Sign"
 tokenItemPrefix = "GitHub Machine PAT"
 # One 1Password item per git identity, in the vault matching the machine's trust
 # boundary. That vault IS the scope: a machine sees only identities deliberately
-# placed in the vault it can read. A work vault may include a personal-repository
-# identity backed by distinct keys made only for that work machine.
+# placed in the vault it can read. On a work Mac the personal identity is
+# routing metadata only. Its gated vault holds the keys and API credential.
 identityItemPrefix = "Git Identity"
 identityEmailField = "email"
 identityScopeField = "scope"

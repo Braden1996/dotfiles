@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# Test the real client, Unix socket and dedicated OpenSSH agent in a disposable
+# home. Link a fixture vault into a separate binary. No hardware or vault reads.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/.." && pwd)
+source_file="$root/dot_local/libexec/braden-dots/personal-github.swift"
+tmp=$(mktemp -d /tmp/bd-test.XXXXXXXX)
+trap 'if [[ -x "$tmp/helper" ]]; then "$tmp/helper" lock ci >/dev/null 2>&1 || true; fi; rm -rf -- "$tmp"' EXIT
+xcrun swiftc -warnings-as-errors "$source_file" -o "$tmp/production"
+xcrun swiftc -D LEASE_TEST "$source_file" -o "$tmp/lease"
+"$tmp/lease"
+# Replace the hardware adapter at compile time only. Keep the binary in the
+# private test directory, which also determines its isolated socket path.
+{
+	sed '/^struct Vault {/,$d' "$source_file" |
+		sed 's|^let home = .*|let home = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().path|'
+	cat <<'SWIFT'
+struct Vault {
+    func item() throws -> Data { Data("fixture".utf8) }
+    func load(_ lease: Lease) throws {
+        guard FileManager.default.fileExists(atPath: agent) else { throw Failure.io }
+    }
+    func unlock() throws -> Vault {
+        guard FileManager.default.fileExists(atPath: home + "/approved") else { throw Failure.denied }
+        return self
+    }
+}
+func readEnrollment(_ name: String) throws -> Vault { Vault() }
+func enroll(_ name: String, _ id: String) throws { throw Failure.denied }
+SWIFT
+	sed -n '/^enum Request:/,$p' "$source_file"
+} >"$tmp/main.swift"
+xcrun swiftc "$tmp/main.swift" -o "$tmp/helper"
+[[ "$("$tmp/helper" status ci)" == locked ]]
+if "$tmp/helper" ssh ci 2>/dev/null; then exit 1; fi
+touch "$tmp/approved"
+"$tmp/helper" ssh ci
+rm "$tmp/approved"
+"$tmp/helper" status ci | grep -q '^seconds remaining: '
+"$tmp/helper" api ci | grep -qx fixture
+"$tmp/helper" ssh ci
+"$tmp/helper" lock ci
+[[ "$("$tmp/helper" status ci)" == locked ]]
+if "$tmp/helper" api ci 2>/dev/null | cat >/dev/null; then exit 1; fi
+echo "Personal GitHub approval window, denial, reuse and lock passed."

@@ -118,6 +118,9 @@ jobs:
       - name: Test first-run hooks and profile-specific app lists
         run: CHEZMOI_BIN="$(mise where chezmoi@2.71.0)/chezmoi" scripts/test-mac-setup
 
+      - name: Test Touch ID session handling with a disposable SSH agent
+        run: bash scripts/test-personal-github
+
       - name: Test native display and dock helpers without hardware access
         run: |
           scripts/test-braden-displays-engine

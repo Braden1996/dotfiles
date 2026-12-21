@@ -30,7 +30,7 @@ Open a new terminal window. Press Tab on an empty line to open Yazi, or after ty
 Follow just your profile.
 
 - **Personal** — Unlock 1Password and enable **Settings → Developer → Integrate with 1Password CLI**. Use a writable vault. Run the commands below with the GitHub login from step 2.
-- **Work** — Run `braden-dots identity store-token`. Paste the read-only token at the hidden prompt. Skip the personal login commands. The 1Password app is installed, but dotfiles use the work token in Keychain.
+- **Work** — Run `braden-dots identity store-token`. Paste the work service account token at the hidden prompt. Skip the personal login commands. For personal GitHub access, [enroll the separate vault with Touch ID](docs/credentials.md#personal-github-on-a-work-mac) before init. Each approval lasts nine hours.
 
 ```sh
 op whoami
@@ -66,7 +66,7 @@ gh auth switch -h github.com -u "$login" &&
   braden-dots identity provision "$machine" --vault "$vault" --github-user "$login"
 ```
 
-Prepare an API token for the account that will access the dotfiles. For a separate personal account, use the [scoped identity instructions](docs/credentials.md#extra-git-identity-or-github-account) instead of this default-route example.
+Prepare an API token for the account that will access the dotfiles. For Braden1996, follow the [separate vault instructions](docs/credentials.md#personal-github-on-a-work-mac). Only use the following example for a work login.
 
 ```sh
 braden-dots identity provision-token "$machine" --vault "$vault" \

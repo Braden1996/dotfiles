@@ -8,6 +8,10 @@ mise.lock
 scripts/**
 windows/**
 
+{{ if not (and (eq .machineType "work") (eq .chezmoi.os "darwin")) }}
+.local/libexec/braden-dots/personal-github.swift
+{{ end }}
+
 {{ if eq .machineType "work" }}
 .grok/config.toml
 {{ end }}
