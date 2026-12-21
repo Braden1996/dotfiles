@@ -12,7 +12,7 @@ set -gx HOMEBREW_PREFIX $homebrew_prefix
 set -gx HOMEBREW_CELLAR "$HOMEBREW_PREFIX/Cellar"
 set -gx HOMEBREW_REPOSITORY $HOMEBREW_PREFIX
 
-# Keep one explicit precedence policy across Fish, Zsh, and Bash. User
+# Keep one explicit precedence policy across Fish and login shells. User
 # wrappers and mise-managed runtimes win over standalone/Brew installations.
 set -l preferred_paths \
     "$HOME/.local/bin" \

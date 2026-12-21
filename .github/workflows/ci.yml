@@ -35,7 +35,7 @@ jobs:
       - name: Install platform validators
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends --yes fish neovim zsh
+          sudo apt-get install --no-install-recommends --yes fish neovim
 
       - name: Install validation toolchain
         uses: jdx/mise-action@9e7f7633ff6f6d6048a9418a68d48f288f50eb14 # v4.2.3

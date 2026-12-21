@@ -27,7 +27,7 @@ chmod +x "$root/bin/"*
 for profile in personal work; do
 	printf '[data]\nmachineType = "%s"\ndockTestModel = "fixture"\ndisplayManagerModel = "fixture"\n' "$profile" >"$root/config.toml"
 	render dot_config/homebrew/Brewfile.tmpl packages
-	[[ $(sed -nE 's/^brew "([^"]+)".*/\1/p' "$root/packages" | sort | paste -sd, -) == chezmoi,fish,fzf,gh,git,jq,mise,ripgrep,starship ]]
+	[[ $(sed -nE 's/^brew "([^"]+)".*/\1/p' "$root/packages" | sort | paste -sd, -) == bat,chezmoi,eza,fish,fzf,gh,git,jq,mise,neovim,ripgrep,starship,yazi,zoxide ]]
 	! grep -q '^tap ' "$root/packages" || exit 1
 	render dot_local/libexec/braden-dots/executable_apps.tmpl companion
 	: >"$TEST_LOG"

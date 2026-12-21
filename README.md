@@ -17,7 +17,17 @@ sh -c "$(curl -fsLS https://get.chezmoi.io)" -- init --apply \
 
 Choose `personal` or `work`. Personal Macs disable idle sleep on battery and mains. At work, enter your work email, the machine name and vault from preparation, and keep the default Keychain service name.
 
-**3. Open a new Terminal window.** Follow just your profile.
+**3. Switch to Fish.** On a new Mac, run these commands once. If your employer manages the login shell, select Fish in Rex instead.
+
+```sh
+fish_path=/opt/homebrew/bin/fish
+grep -Fxq "$fish_path" /etc/shells || echo "$fish_path" | sudo tee -a /etc/shells
+chsh -s "$fish_path"
+```
+
+Open a new terminal window. Press Tab on an empty line to open Yazi, or after typing to complete a command. Use Ctrl-Y to pick a file and `z` to jump to a directory.
+
+Follow just your profile.
 
 - **Personal** — Unlock 1Password and enable **Settings → Developer → Integrate with 1Password CLI**. Use a writable vault. Run the commands below with the GitHub login from step 2.
 - **Work** — Run `braden-dots identity store-token`. Paste the read-only token at the hidden prompt. Skip the personal login commands. The 1Password app is installed, but dotfiles use the work token in Keychain.
@@ -91,13 +101,13 @@ Edit [shared agent instructions](.chezmoitemplates/agent-guidance.md.tmpl) once.
 <!-- Do not edit by hand: run `mise run docs`. -->
 | Scope | Installed |
 | --- | --- |
-| Homebrew formulae · both | `chezmoi`, `fish`, `fzf`, `gh`, `git`, `jq`, `mise`, `ripgrep`, `starship` |
+| Homebrew formulae · both | `bat`, `chezmoi`, `eza`, `fish`, `fzf`, `gh`, `git`, `jq`, `mise`, `neovim`, `ripgrep`, `starship`, `yazi`, `zoxide` |
 | Homebrew casks · both | `1password`, `1password-cli`, `blender`, `claude`, `cursor`, `font-atkinson-hyperlegible`, `font-fira-code-nerd-font`, `google-chrome`, `grok-bot`, `linear`, `notion`, `orbstack`, `raycast`, `rex-app`, `setapp`, `slack`, `t3-code`, `thebrowsercompany-dia`, `zed` |
 | Homebrew · personal only | `battle-net`, `discord`, `mullvad-vpn`, `signal`, `steam` |
 | Homebrew · work only | — |
 | mise runtimes · both | `node 22` |
 
-Extensions/plugins: [Cursor](dot_config/cursor/extensions.txt) 19 · [Zsh](dot_zsh_plugins.txt) 10 · [Neovim](dot_config/nvim/lazy-lock.json) 46
+Extensions/plugins: [Cursor](dot_config/cursor/extensions.txt) 18 · [Neovim](dot_config/nvim/lazy-lock.json) 46
 <!-- /generated:software -->
 
 </details>

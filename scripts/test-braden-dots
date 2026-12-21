@@ -624,7 +624,7 @@ test_managed_status_failures() {
 	if grep -Fq 'managed targets match' "$FIXTURE_ROOT/human"; then
 		fail "failed lookup must not claim that managed targets match"
 	fi
-	FAKE_CHEZMOI_STATUS=$' M .zshrc\n' run_core status --json >"$output"
+	FAKE_CHEZMOI_STATUS=$' M .config/fish/config.fish\n' run_core status --json >"$output"
 	assert_json "$output" \
 		'.managedState.checked == true and .managedState.drifted == true and .managedState.driftCount == 1' \
 		"ordinary drift should remain a successful inspection"
@@ -672,7 +672,7 @@ FAKE_AGENT
 	if grep -Fq 'managed files match' "$output"; then
 		fail "doctor must not call failed managed-state inspection clean"
 	fi
-	env "${doctor_env[@]}" FAKE_CHEZMOI_STATUS=$' M .zshrc\n' \
+	env "${doctor_env[@]}" FAKE_CHEZMOI_STATUS=$' M .config/fish/config.fish\n' \
 		"$RENDER_LIBEXEC/doctor" </dev/null >"$output" 2>&1
 	assert_contains "$output" '[!!] chezmoi has unapplied or locally modified targets' \
 		"ordinary drift should remain a warning"

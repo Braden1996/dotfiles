@@ -3,7 +3,7 @@ set -euo pipefail
 
 usage() {
 	cat <<'USAGE'
-Usage: braden-dots update [--check] [--refresh-antidote-pins]
+Usage: braden-dots update [--check]
 
 Without flags, safely sync and apply the Chezmoi source, upgrade only packages
 declared by the managed Brewfile, upgrade mise tools within their configured
@@ -12,18 +12,13 @@ preserved and never committed.
 
   --check  Report machine health and available managed updates without changing
            source, managed files, or installed versions.
-  --refresh-antidote-pins
-           Explicitly refresh pinned Antidote revisions. This changes source
-           state and is never done by default.
 USAGE
 }
 
 check_only=false
-refresh_antidote_pins=false
 while (($# > 0)); do
 	case "$1" in
 	--check) check_only=true ;;
-	--refresh-antidote-pins) refresh_antidote_pins=true ;;
 	-h | --help)
 		usage
 		exit 0
@@ -36,11 +31,6 @@ while (($# > 0)); do
 	esac
 	shift
 done
-
-if $check_only && $refresh_antidote_pins; then
-	printf '%s\n' '--check and --refresh-antidote-pins cannot be combined' >&2
-	exit 2
-fi
 
 readonly DOTS_BIN=${BRADEN_DOTS_BIN:-"$HOME/.local/bin/braden-dots"}
 readonly CHEZMOI_BIN=${BRADEN_DOTS_CHEZMOI:-chezmoi}
@@ -139,7 +129,6 @@ source_file_hash() {
 pre_status="$(git -C "$source_dir" status --short)"
 pre_snapshot="$(source_snapshot "$source_dir")"
 pre_mise_lock="$(source_file_hash "$source_dir" dot_config/mise/mise.lock)"
-pre_antidote="$(source_file_hash "$source_dir" dot_zsh_plugins.txt)"
 
 if [[ -n "$pre_status" ]]; then
 	printf 'Chezmoi source already has local work; update will preserve it:\n'
@@ -147,56 +136,6 @@ if [[ -n "$pre_status" ]]; then
 fi
 
 "$DOTS_BIN" sync
-
-if $refresh_antidote_pins; then
-	antidote_manifest="$source_dir/dot_zsh_plugins.txt"
-	if [[ ! -r "$antidote_manifest" ]]; then
-		printf 'Antidote manifest is missing: %s\n' "$antidote_manifest" >&2
-		exit 1
-	fi
-
-	pin_tmp="$(mktemp "${TMPDIR:-/tmp}/braden-dots-antidote-pins.XXXXXX")"
-	trap 'rm -f -- "${pin_tmp:-}"' EXIT INT TERM
-	printf 'Refreshing explicitly pinned Antidote plugins...\n'
-	while IFS= read -r plugin_line || [[ -n "$plugin_line" ]]; do
-		case "$plugin_line" in
-		'' | '#'*)
-			printf '%s\n' "$plugin_line" >>"$pin_tmp"
-			continue
-			;;
-		esac
-
-		if [[ "$plugin_line" != *" pin:"* ]]; then
-			printf '%s\n' "$plugin_line" >>"$pin_tmp"
-			continue
-		fi
-
-		plugin_repo="${plugin_line%% *}"
-		plugin_sha="$(
-			git ls-remote "https://github.com/${plugin_repo}.git" HEAD |
-				awk 'NR == 1 { print $1 }'
-		)" || {
-			printf 'Failed to resolve Antidote plugin: %s\n' "$plugin_repo" >&2
-			exit 1
-		}
-		if [[ ! "$plugin_sha" =~ ^[0-9a-f]{40}$ ]]; then
-			printf 'Upstream returned an invalid commit for %s\n' "$plugin_repo" >&2
-			exit 1
-		fi
-		printf '%s\n' "$plugin_line" |
-			sed -E "s/pin:[0-9a-fA-F]{40}/pin:${plugin_sha}/" >>"$pin_tmp"
-	done <"$antidote_manifest"
-
-	if cmp -s "$antidote_manifest" "$pin_tmp"; then
-		printf 'Antidote pins are already current.\n'
-	else
-		mv -f "$pin_tmp" "$antidote_manifest"
-		printf 'Antidote pins refreshed in the Chezmoi source.\n'
-		"$DOTS_BIN" apply
-	fi
-	trap - EXIT INT TERM
-	rm -f -- "$pin_tmp"
-fi
 
 if [[ "$(uname -s)" == Darwin ]] &&
 	command -v brew >/dev/null 2>&1 &&
@@ -232,13 +171,9 @@ fi
 
 post_snapshot="$(source_snapshot "$source_dir")"
 post_mise_lock="$(source_file_hash "$source_dir" dot_config/mise/mise.lock)"
-post_antidote="$(source_file_hash "$source_dir" dot_zsh_plugins.txt)"
 
 if [[ "$pre_mise_lock" != "$post_mise_lock" ]]; then
 	printf '\n[!!] update changed source file: dot_config/mise/mise.lock\n' >&2
-fi
-if [[ "$pre_antidote" != "$post_antidote" ]]; then
-	printf '\n[!!] update changed source file: dot_zsh_plugins.txt\n' >&2
 fi
 if [[ "$pre_snapshot" != "$post_snapshot" ]]; then
 	printf '\nSource state changed during update; nothing was committed:\n'

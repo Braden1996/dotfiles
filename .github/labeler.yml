@@ -1,15 +1,11 @@
 shell:
   - changed-files:
       - any-glob-to-any-file:
-          - 'dot_zshrc'
-          - 'dot_zshenv.tmpl'
           - 'dot_zprofile'
           - 'dot_bashrc'
           - 'dot_bash_profile'
           - 'dot_profile'
-          - 'dot_zsh_plugins.txt'
           - 'dot_config/fish/**'
-          - 'dot_config/zsh/**'
 
 git:
   - changed-files:
