@@ -6,9 +6,6 @@
 # touching the others, and what makes a signature attributable to a machine.
 authItemPrefix = "GitHub Machine Auth"
 signItemPrefix = "GitHub Machine Sign"
-# Kept for backwards compatibility with `braden-dots identity token` without an
-# identity. New tokens are machine+identity scoped using tokenItemPrefix.
-tokenItem = "GitHub Machine PAT"
 tokenItemPrefix = "GitHub Machine PAT"
 # One 1Password item per git identity, in the vault matching the machine's trust
 # boundary. That vault IS the scope: a machine sees only identities deliberately

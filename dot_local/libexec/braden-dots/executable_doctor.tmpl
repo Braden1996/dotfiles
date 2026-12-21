@@ -227,7 +227,7 @@ if [[ "$credential_backend" == "service-account" ]]; then
     if [[ -e "$service_account_token_file" ]]; then
       warn "a plaintext token also exists at $service_account_token_file; delete it"
     fi
-  elif [[ -f "$service_account_token_file" &&
+  elif [[ "$(uname -s)" != Darwin && -f "$service_account_token_file" &&
     ! -L "$service_account_token_file" &&
     -r "$service_account_token_file" ]]; then
     # GNU first: BSD stat rejects -c and prints nothing, while GNU stat reads
@@ -289,6 +289,12 @@ if command -v chezmoi >/dev/null 2>&1; then
 
   source_dir="$(chezmoi source-path 2>/dev/null || true)"
   if [[ -n "$source_dir" && -d "$source_dir/.git" ]]; then
+    # The bootstrap hook runs before sign-in. Only an interactive doctor
+    # should prompt the user to unlock a vault or contact GitHub.
+    if [[ -t 0 && -t 1 && -x "$HOME/.local/libexec/braden-dots/identity" ]]; then
+      "$HOME/.local/libexec/braden-dots/identity" token-check --repo "$source_dir" ||
+        warn "Check GitHub API access with braden-dots identity token-setup --repo '$source_dir'"
+    fi
     source_status="$(git -C "$source_dir" status --porcelain 2>/dev/null || true)"
     if [[ -z "$source_status" ]]; then
       pass "chezmoi source worktree is clean"

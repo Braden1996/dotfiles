@@ -43,8 +43,6 @@ readonly GIT_NAME={{ .gitName | quote }}
 readonly DEFAULT_EMAIL={{ .defaultEmail | quote }}
 readonly DEFAULT_GITHUB_USER={{ get . "defaultGitHubUser" | default "" | quote }}
 readonly MACHINE_TYPE={{ .machineType | quote }}
-readonly DEFAULT_API_SOURCE={{ if eq .machineType "personal" }}{{ get . "defaultGitHubApiSource" | default "1password" | quote }}{{ else }}"1password"{{ end }}
-readonly TOKEN_ITEM={{ .credentials.tokenItem | quote }}
 readonly TOKEN_ITEM_PREFIX={{ .credentials.tokenItemPrefix | quote }}
 readonly PUBLIC_FIELD={{ .credentials.publicKeyField | quote }}
 readonly TOKEN_FIELD={{ .credentials.tokenField | quote }}
@@ -78,11 +76,13 @@ Commands:
   provision     Create+publish keys for another machine/account
                 provision <machine> [--identity <slug>] [--vault <vault>]
                                       [--github-user <login>]
+  token-setup   Check the routed account and guide setup if its PAT is missing
+                token-setup [--repo PATH] [--profile ci-reader|pr-maintainer]
   provision-token
                 Create a guided GitHub API token for another machine/account
                 provision-token <machine> [--identity <slug>] --github-user <login>
                           --target <owner/repo> [--vault <vault>]
-                          [--profile pr-maintainer] [--expires-in <days>]
+                          [--profile ci-reader|pr-maintainer] [--expires-in <days>]
                           [--no-open] [--yes]
   store-token   Store the service account token in the macOS keychain (work only)
   status [--repo PATH] [--json]
@@ -101,11 +101,10 @@ Commands:
   unload        Drop the loaded keys from the ssh-agent
   gh            Run gh with the verified token for a repository's account
                 gh [--repo PATH | --identity SLUG] [--refresh] -- <gh arguments...>
-                Vault tokens are cached in the keychain for an hour;
-                --refresh rereads 1Password. Named CLI logins are always verified.
+                Read and verify the machine token for each invocation.
   token-check   Verify the repository token, account and read access
                 token-check [--repo PATH]
-  token         Print a GitHub token from the vault
+  token         Pipe a machine token to a consumer (prefer identity gh)
                 token [<slug>]
 
 Keys are per-machine, named for this host, so retiring one machine does not
@@ -180,7 +179,7 @@ service_account_token() {
       return 0
     fi
   fi
-  if token_file_is_safe; then
+  if [[ "$(uname -s)" != Darwin ]] && token_file_is_safe; then
     tr -d '[:space:]' <"$TOKEN_FILE"
     return 0
   fi
@@ -195,7 +194,7 @@ token_source() {
     security find-generic-password \
       -a "$KEYCHAIN_ACCOUNT" -s "$KEYCHAIN_SERVICE" >/dev/null 2>&1; then
     printf 'keychain'
-  elif token_file_is_safe; then
+  elif [[ "$(uname -s)" != Darwin ]] && token_file_is_safe; then
     printf 'file'
   else
     printf 'none'
@@ -207,7 +206,7 @@ token_source() {
 op_desktop() {
   (
     unset OP_SERVICE_ACCOUNT_TOKEN OP_CONNECT_HOST OP_CONNECT_TOKEN
-    op "$@"
+    OP_CACHE=false op "$@"
   )
 }
 
@@ -228,7 +227,7 @@ op_run() {
     fi
     (
       unset OP_CONNECT_HOST OP_CONNECT_TOKEN
-      OP_SERVICE_ACCOUNT_TOKEN="$token" op "$@"
+      OP_CACHE=false OP_SERVICE_ACCOUNT_TOKEN="$token" op "$@"
     )
   else
     op_desktop "$@"
@@ -269,10 +268,8 @@ prime_vault_id() {
 resolve_item_id() {
   local vault_id
   vault_id="$(resolve_vault_id)" || return 1
-  local item
-  item="$(op_run item get "$1" --vault "$vault_id" --format json 2>/dev/null)" ||
-    return 1
-  jq -r '.id // empty' <<<"$item"
+  op_run item get "$1" --vault "$vault_id" --format json 2>/dev/null |
+    jq -r '.id // empty'
 }
 
 # The default GitHub account uses the base machine title. An identity that owns
@@ -624,6 +621,7 @@ resolve_repo_github_account() {
 
   case "$EFFECTIVE_EXPECTED_HOST" in
     github.com)
+      require_configured_github_user || return 1
       RESOLVED_GITHUB_IDENTITY=""
       RESOLVED_GITHUB_USER="$DEFAULT_GITHUB_USER"
       RESOLVED_TOKEN_TITLE="$(machine_item_title token "$MACHINE")"
@@ -736,7 +734,6 @@ cmd_status_json() {
     --arg machine "$MACHINE" \
     --arg backend "$BACKEND" \
     --arg defaultGitHubUser "$DEFAULT_GITHUB_USER" \
-    --arg defaultGitHubApiSource "$DEFAULT_API_SOURCE" \
     --arg keyLifetime "$KEY_LIFETIME" \
     --argjson agentReachable "$reachable" \
     --argjson managedKeyCount "$MANAGED_KEY_COUNT" \
@@ -752,7 +749,7 @@ cmd_status_json() {
         },
         credentials: {
           backend: $backend,
-          defaultGitHubApiSource: $defaultGitHubApiSource,
+          defaultGitHubApiSource: "1password",
           defaultGitHubUser: (
             if $defaultGitHubUser == "" then null else $defaultGitHubUser end
           ),
@@ -774,7 +771,7 @@ cmd_status_human() {
   local status=0
   cmd_status_human_base || status=$?
   note "configured github.com login: ${DEFAULT_GITHUB_USER:-<unset>}"
-  note "default GitHub API credential source: $DEFAULT_API_SOURCE"
+  note "GitHub API credentials come from 1Password on every call."
   if [[ "$BACKEND" == service-account ]]; then
     note "managed keys expire from the agent after $KEY_LIFETIME"
   fi
@@ -1149,13 +1146,9 @@ specialist command directly, continue with:
   braden-dots identity status
   braden-dots identity test
 
-Git operations use SSH and need no API token. For repository-aware `gh` access,
-check the configured token with:
-
-  braden-dots identity token-check --repo .
-
-For a missing vault token, see the provisioning steps in docs/credentials.md.
-Personal Macs can explicitly select a named GitHub CLI login there instead.
+The next init step checks the repository token. You can also run
+  braden-dots identity token-setup --repo .
+Work profiles read pre-provisioned credentials and never open a GitHub login.
 DONE
 }
 
@@ -1309,7 +1302,7 @@ cmd_sync() {
   require_vault || return 1
   require_safe_machine || return 1
   prime_vault_id || return 1
-  # Sync re-reads the vault as the source of truth; cached tokens may predate it.
+  # Clean up Keychain entries from earlier releases.
   clear_token_cache
 
   local auth_key sign_key
@@ -1434,6 +1427,9 @@ url_encode() {
 
 token_profile_query() {
   case "$1" in
+    ci-reader)
+      printf '%s' 'actions=read&contents=read&pull_requests=read&statuses=read'
+      ;;
     pr-maintainer)
       printf '%s' \
         'actions=read&contents=read&issues=write&pull_requests=write&statuses=read'
@@ -1655,7 +1651,7 @@ cmd_provision() {
 }
 
 create_token_item() {
-  local title="$1" vault="$2" username="$3" token="$4"
+  local title="$1" vault="$2" username="$3" token="$4" days="$5"
   local template payload
   if ! template="$(op_run item template get "API Credential" --format json 2>/dev/null)"; then
     fail "could not load the 1Password API Credential template"
@@ -1667,7 +1663,7 @@ create_token_item() {
       --arg usernameField "$TOKEN_USER_FIELD" \
       --arg username "$username" \
       --arg tokenField "$TOKEN_FIELD" \
-      --rawfile token /dev/fd/3 '
+      --argjson days "$days" --rawfile token /dev/fd/3 '
         .title = $title
         | .fields = (
             (.fields // [])
@@ -1675,7 +1671,9 @@ create_token_item() {
                 if (.id == $usernameField or .label == $usernameField) then
                   .value = $username
                 elif (.id == $tokenField or .label == $tokenField) then
-                  .value = ($token | rtrimstr("\n"))
+                  .value = $token | .type = "CONCEALED"
+                elif .id == "expires" then
+                  .value = (((now | floor) + $days * 86400) | tostring)
                 else
                   .
                 end
@@ -1701,20 +1699,17 @@ create_token_item() {
                 }]
               end
           )
-      ' 3<<<"$token" <<<"$template"
+      ' 3< <(printf '%s' "$token") <<<"$template"
   )"; then
     fail "could not construct the 1Password token item"
     return 1
   fi
 
   if printf '%s' "$payload" |
-    op_run item create --vault "$vault" - >/dev/null; then
+    op_run item create --vault "$vault" - >/dev/null 2>&1; then
     pass "created $title in $vault"
   else
     fail "could not create $title in $vault"
-    if [[ "$BACKEND" == "service-account" ]]; then
-      note "Confirm this service account has Create Items permission in the vault."
-    fi
     unset payload
     return 1
   fi
@@ -1730,7 +1725,7 @@ cmd_provision_token() {
     -h | --help)
       note "usage: braden-dots identity provision-token <machine>"
       note "       [--identity <slug>] --github-user <login> --target <owner/repo>"
-      note "       [--vault <vault>] [--profile pr-maintainer]"
+      note "       [--vault <vault>] [--profile ci-reader|pr-maintainer]"
       note "       [--expires-in <days>] [--no-open] [--yes]"
       return 0
       ;;
@@ -1746,8 +1741,13 @@ cmd_provision_token() {
 
   local machine="$1"
   shift
+  if [[ "$BACKEND" == service-account ]]; then
+    fail "Work machines only read credentials. Provision on a trusted Mac with write access to the work vault."
+    return 1
+  fi
+
   local slug="" vault="$VAULT" github_user="" target=""
-  local profile=pr-maintainer expires_in=30 no_open=0 confirmed=0
+  local profile=ci-reader expires_in=365 no_open=0 confirmed=0
   local identity_set=0 vault_set=0 user_set=0 target_set=0
   while (($# > 0)); do
     case "$1" in
@@ -1814,7 +1814,7 @@ cmd_provision_token() {
       -h | --help)
         note "usage: braden-dots identity provision-token <machine>"
         note "       [--identity <slug>] --github-user <login> --target <owner/repo>"
-        note "       [--vault <vault>] [--profile pr-maintainer]"
+        note "       [--vault <vault>] [--profile ci-reader|pr-maintainer]"
         note "       [--expires-in <days>] [--no-open] [--yes]"
         return 0
         ;;
@@ -1849,7 +1849,7 @@ cmd_provision_token() {
   fi
   if ! token_profile_query "$profile" >/dev/null; then
     fail "unsupported token profile: $profile"
-    note "Supported profiles: pr-maintainer"
+    note "Supported profiles: ci-reader, pr-maintainer"
     return 2
   fi
   if ! [[ "$expires_in" =~ ^[0-9]+$ ]] ||
@@ -1864,16 +1864,15 @@ cmd_provision_token() {
   else
     title="$(machine_item_title token "$machine")"
   fi
-  probe="$(op_run item get "$title" --vault "$vault" --format json 2>&1)" ||
+  probe="$(op_run item get "$title" --vault "$vault" --format json 2>&1 >/dev/null)" ||
     probe_status=$?
   if [[ "$probe_status" -eq 0 ]]; then
     pass "already exists in $vault: $title"
-    note "No token was read or replaced."
+    note "The existing item was kept."
     return 0
   fi
   if ! grep -qiE "isn't an item|not found|no item matches" <<<"$probe"; then
     fail "could not determine whether $title exists in $vault"
-    printf '%s\n' "$probe" | sed 's/^/     /' >&2
     return 1
   fi
 
@@ -1891,8 +1890,7 @@ cmd_provision_token() {
   url+="&$permissions"
 
   note "This will request GitHub API access as '$github_user' for '$target'."
-  note "Profile '$profile' requests: Actions read, contents read, issues write,"
-  note "pull requests write, and commit statuses read."
+  note "Requested permissions for $expires_in days ($profile): $permissions"
   note "GitHub still requires you to select only '$repository' in the browser."
   note "The token will be stored as '$title' in '$vault'."
   if ((confirmed == 0)); then
@@ -1953,7 +1951,7 @@ cmd_provision_token() {
   fi
   pass "token authenticates as the expected GitHub account: $actual_user"
 
-  create_token_item "$title" "$vault" "$actual_user" "$token" || {
+  create_token_item "$title" "$vault" "$actual_user" "$token" "$expires_in" || {
     unset token
     return 1
   }
@@ -2476,9 +2474,6 @@ cmd_load() {
     item_titles+=("$auth_title" "$sign_title")
   done <<<"$identity_rows_data"
 
-  local error_log
-  error_log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-keys-err.XXXXXX")" || return 1
-
   local index
   for ((index = 0; index < ${#item_ids[@]}; index++)); do
     item_id="${item_ids[$index]}"
@@ -2487,13 +2482,8 @@ cmd_load() {
     # The key exists only in this variable and the agent. It is never written
     # to a file, so there is nothing left behind to clean up or to leak.
     #
-    # op's stderr goes to its own file rather than being folded into stdout:
-    # merging them would splice a warning or progress line into the middle of
-    # the private key and ssh-add would reject a key that is actually fine.
-    : >"$error_log"
-    if ! private_key="$(op_run read "$(reference "$item_id" "$PRIVATE_REFERENCE_SUFFIX")" 2>"$error_log")"; then
+    if ! private_key="$(op_run read "$(reference "$item_id" "$PRIVATE_REFERENCE_SUFFIX")" 2>/dev/null)"; then
       fail "could not read $item from $VAULT"
-      sed 's/^/     /' "$error_log" >&2
       exit_code=1
       continue
     fi
@@ -2517,7 +2507,6 @@ cmd_load() {
     unset private_key
   done
 
-  rm -f -- "$error_log"
   return "$exit_code"
 }
 
@@ -2569,7 +2558,7 @@ cmd_store_token() {
   fi
   if ! command -v security >/dev/null 2>&1; then
     fail "the macOS keychain is unavailable on this host"
-    note "Write the token to $TOKEN_FILE with mode 0600 instead."
+    note "Use the login Keychain on macOS."
     return 1
   fi
 
@@ -2608,19 +2597,20 @@ cmd_store_token() {
 # validates both values, so only whitespace-free values reach the shell and a
 # tab can separate them.
 fetch_token_item() {
-  local title="$1" user_policy="${2:-required-user}" fields tab=$'\t'
+  local title="$1" fields tab=$'\t'
   FETCHED_TOKEN=""
   FETCHED_TOKEN_USER=""
   if ! fields="$(
-    op_run item get "$title" --vault "$VAULT" --format json 2>/dev/null |
+    op_run item get "$title" --vault "$VAULT" --format json --reveal 2>/dev/null |
       jq -r --arg user "$TOKEN_USER_FIELD" --arg token "$TOKEN_FIELD" '
         def field($label):
           ([.fields[]? | select(.label == $label) | .value // ""] | first) // "";
         field($user) as $u | field($token) as $t |
+        ([.fields[]? | select(.id == "expires") | .value | tonumber?] | first // 0) as $expiry |
         if ($u | test("\\s")) then "user_whitespace"
         elif $t == "" then "missing_token"
         elif ($t | test("\\s")) then "token_whitespace"
-        else "ok\t\($u)\t\($t)" end
+        else "ok\t\($expiry)\t\($u)\t\($t)" end
       '
   )" || [[ -z "$fields" ]]; then
     fail "could not read $title from $VAULT"
@@ -2642,7 +2632,18 @@ fetch_token_item() {
       ;;
   esac
   fields="${fields#ok"$tab"}"
-  if [[ "$user_policy" == required-user && "$fields" == "$tab"* ]]; then
+  local expires="${fields%%"$tab"*}"
+  fields="${fields#*"$tab"}"
+  if [[ "$expires" =~ ^[0-9]+$ ]] && ((expires > 0)); then
+    local now
+    now="$(date +%s)"
+    if ((expires <= now)); then
+      warn "$title is past its recorded expiry. Verify and renew it on a trusted machine." >&2
+    elif ((expires - now <= 14 * 86400)); then
+      warn "$title is due for renewal in $(((expires - now + 86399) / 86400)) day(s)." >&2
+    fi
+  fi
+  if [[ "$fields" == "$tab"* ]]; then
     fail "could not read $TOKEN_USER_FIELD from $title in $VAULT"
     return 1
   fi
@@ -2650,69 +2651,9 @@ fetch_token_item() {
   FETCHED_TOKEN="${fields#*"$tab"}"
 }
 
-# Verified tokens are kept briefly in the login keychain so that repeated
-# `identity gh` calls skip 1Password and the account check entirely. The
-# keychain already holds the service-account token, which can read every key in
-# the vault, so a narrower PAT beside it adds no new exposure; the lifetime
-# bounds how long a rotated or revoked item keeps being used. `unload`, `sync`
-# and `gh --refresh` drop it, and BRADEN_DOTS_GH_TOKEN_TTL=0 disables it.
+# Purge entries written by earlier releases on sync/unload. New calls
+# use the selected vault directly and never write a GitHub PAT to Keychain.
 readonly TOKEN_CACHE_SERVICE="braden-dots-github-token"
-TOKEN_CACHE_TTL="${BRADEN_DOTS_GH_TOKEN_TTL:-3600}"
-[[ "$TOKEN_CACHE_TTL" =~ ^[0-9]+$ ]] || TOKEN_CACHE_TTL=0
-
-token_cache_enabled() {
-  ((TOKEN_CACHE_TTL > 0)) && command -v security >/dev/null 2>&1
-}
-
-token_cache_account() {
-  printf '%s @ %s' "$1" "$VAULT"
-}
-
-read_cached_token() {
-  local title="$1" configured_user="$2" account entry stamp user token now
-  token_cache_enabled || return 1
-  account="$(token_cache_account "$title")"
-  entry="$(
-    security find-generic-password \
-      -a "$account" -s "$TOKEN_CACHE_SERVICE" -w 2>/dev/null
-  )" || return 1
-  [[ "$entry" == "v1 "* ]] || return 1
-  entry="${entry#v1 }"
-  stamp="${entry%% *}"
-  entry="${entry#* }"
-  user="${entry%% *}"
-  token="${entry#* }"
-  [[ "$stamp" =~ ^[0-9]+$ ]] || return 1
-  [[ "$user" =~ ^[A-Za-z0-9_-]+$ && "$token" =~ ^[A-Za-z0-9_-]+$ ]] || return 1
-  now="$(date +%s)"
-  ((now >= stamp && now - stamp < TOKEN_CACHE_TTL)) || return 1
-  if [[ -n "$configured_user" ]] &&
-    [[ "$(tr '[:upper:]' '[:lower:]' <<<"$configured_user")" != \
-      "$(tr '[:upper:]' '[:lower:]' <<<"$user")" ]]; then
-    return 1
-  fi
-  VERIFIED_TOKEN="$token"
-  VERIFIED_TOKEN_USER="$user"
-}
-
-cache_verified_token() {
-  local title="$1" account
-  token_cache_enabled || return 0
-  account="$(token_cache_account "$title")"
-  # Everything below is interpolated into one `security -i` command line, so
-  # refuse anything that could break out of its double quotes.
-  [[ "$VERIFIED_TOKEN" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
-  [[ "$VERIFIED_TOKEN_USER" =~ ^[A-Za-z0-9_-]+$ ]] || return 0
-  [[ "$account" != *[\"\\]* ]] || return 0
-  # `security -i` reads the command from stdin, which keeps the token out of
-  # argv and therefore out of `ps`. printf is a builtin, so no process other
-  # than security ever receives it.
-  printf 'add-generic-password -U -a "%s" -s "%s" -l "%s" -w "v1 %s %s %s"\n' \
-    "$account" "$TOKEN_CACHE_SERVICE" "braden-dots: $title" \
-    "$(date +%s)" "$VERIFIED_TOKEN_USER" "$VERIFIED_TOKEN" |
-    security -i >/dev/null 2>&1 || true
-}
-
 clear_token_cache() {
   command -v security >/dev/null 2>&1 || return 0
   local cleared=0
@@ -2725,43 +2666,15 @@ clear_token_cache() {
   fi
 }
 
-# cache_mode: `use` reads and refills the cache, `refresh` skips the read but
-# refills it, and `bypass` touches neither.
 load_verified_token() {
-  local title="$1" configured_user="$2" cache_mode="${3:-use}"
+  local title="$1" configured_user="$2"
   local expected_user actual_user
   local normalized_configured normalized_expected normalized_actual
 
   VERIFIED_TOKEN=""
   VERIFIED_TOKEN_USER=""
-  # Only the default repository route supplies a configured login. Select
-  # the source before consulting a cache or vault. Never fall back between
-  # accounts or use an ambient token when the selected credential is missing.
-  if [[ "$title" == "$(machine_item_title token "$MACHINE")" &&
-        "$DEFAULT_API_SOURCE" == gh && "$MACHINE_TYPE" == personal ]]; then
-    if ! valid_github_user "$configured_user"; then
-      fail "the personal GitHub CLI route requires a configured defaultGitHubUser"
-      return 1
-    fi
-    cache_mode=bypass
-    expected_user="$configured_user"
-    title="GitHub CLI login for $configured_user"
-    if ! FETCHED_TOKEN="$(
-      unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
-      GH_HOST=github.com gh auth token --hostname github.com --user "$configured_user" 2>/dev/null
-    )" || [[ -z "$FETCHED_TOKEN" || "$FETCHED_TOKEN" =~ [[:space:]] ]]; then
-      FETCHED_TOKEN=""
-      fail "could not load $title from the local GitHub CLI"
-      return 1
-    fi
-  else
-    if [[ "$cache_mode" == use ]] &&
-      read_cached_token "$title" "$configured_user"; then
-      return 0
-    fi
-    fetch_token_item "$title" || return 1
-    expected_user="$FETCHED_TOKEN_USER"
-  fi
+  fetch_token_item "$title" || return 1
+  expected_user="$FETCHED_TOKEN_USER"
   normalized_configured="$(tr '[:upper:]' '[:lower:]' <<<"$configured_user")"
   normalized_expected="$(tr '[:upper:]' '[:lower:]' <<<"$expected_user")"
   if [[ -n "$configured_user" ]] &&
@@ -2776,7 +2689,7 @@ load_verified_token() {
   if ! actual_user="$(
     GH_TOKEN="$VERIFIED_TOKEN" GH_HOST=github.com gh api user --jq .login 2>/dev/null
   )" || [[ -z "$actual_user" ]]; then
-    fail "$title could not authenticate to github.com"
+    fail "$title could not authenticate to github.com. Check connectivity, expiry and revocation."
     VERIFIED_TOKEN=""
     return 1
   fi
@@ -2787,13 +2700,12 @@ load_verified_token() {
     return 1
   fi
   VERIFIED_TOKEN_USER="$actual_user"
-  [[ "$cache_mode" == bypass ]] || cache_verified_token "$title"
 }
 
 cmd_token() {
-  # stdout carries only the token. A slug selects exactly one machine+identity
-  # item; it must never fall back to the legacy unsuffixed item.
-  local slug="" title="$TOKEN_ITEM"
+  # Raw output is reserved for explicit pipe consumers, never a terminal.
+  local slug="" title
+  title="$(machine_item_title token "$MACHINE")"
   case "$#" in
     0) ;;
     1)
@@ -2822,14 +2734,52 @@ cmd_token() {
       fail "letters, numbers, dot, underscore and hyphen"
       return 2
     fi
-    require_safe_machine >&2 || return 1
     title="$(account_item_title token "$MACHINE" "$slug")"
   fi
 
-  # The legacy unsuffixed item predates the username field.
-  fetch_token_item "$title" optional-user || return 1
+  require_safe_machine >&2 || return 1
+  [[ -p /dev/stdout ]] || { fail "Use identity gh or a pipe, not a terminal or file."; return 1; }
+  fetch_token_item "$title" || return 1
   printf '%s' "$FETCHED_TOKEN"
   FETCHED_TOKEN=""
+}
+
+# Resolve the same SSH route as gh. Only a trusted desktop may open the
+# token form. A scoped login must be selected explicitly when provisioning.
+cmd_token_setup() {
+  local repo=. profile=ci-reader target
+  while (($#)); do
+    case "$1" in
+      --repo|--profile)
+        [[ $# -ge 2 && -n "$2" ]] || { fail "$1 needs a value"; return 2; }
+        if [[ "$1" == --repo ]]; then repo="$2"; else profile="$2"; fi
+        shift 2
+        ;;
+      -h|--help)
+        note "usage: braden-dots identity token-setup [--repo PATH] [--profile ci-reader|pr-maintainer]"
+        return 0
+        ;;
+      *) fail "unknown token-setup option: $1"; return 2 ;;
+    esac
+  done
+  token_profile_query "$profile" >/dev/null || { fail "unsupported token profile"; return 2; }
+  require_safe_machine && require_vault && require_command op && require_command gh || return 1
+  resolve_repo_github_account "$repo" || return 1
+  target="$(identity_remote_target "$EFFECTIVE_REMOTE")" || return 1
+  if [[ "$BACKEND" == desktop && -z "$RESOLVED_GITHUB_IDENTITY" ]]; then
+    cmd_provision_token "$MACHINE" --github-user "$DEFAULT_GITHUB_USER" \
+      --target "$target" --profile "$profile" || return 1
+  fi
+  if ! cmd_token_check --repo "$repo"; then
+    note "Review '$RESOLVED_TOKEN_TITLE' in '$VAULT' for $target."
+    if [[ "$BACKEND" == service-account || -n "$RESOLVED_GITHUB_IDENTITY" ]]; then
+      note "For a missing item, run on a trusted personal Mac with the correct login:"
+      note "braden-dots identity provision-token $MACHINE ${RESOLVED_GITHUB_IDENTITY:+--identity $RESOLVED_GITHUB_IDENTITY }--vault '$VAULT' --github-user ${RESOLVED_GITHUB_USER:-<login>} --target $target"
+    else
+      note "If expired, regenerate the token on GitHub and update its credential and expiry in 1Password."
+    fi
+    return 1
+  fi
 }
 
 cmd_token_check() {
@@ -2875,8 +2825,7 @@ cmd_token_check() {
     fail "could not derive owner/repo from the repository remote"
     return 1
   fi
-  # Always check the configured source and GitHub directly.
-  load_verified_token "$RESOLVED_TOKEN_TITLE" "$RESOLVED_GITHUB_USER" bypass ||
+  load_verified_token "$RESOLVED_TOKEN_TITLE" "$RESOLVED_GITHUB_USER" ||
     return 1
   pass "token authenticates as the expected GitHub account: $VERIFIED_TOKEN_USER"
 
@@ -2893,7 +2842,7 @@ cmd_token_check() {
     gh api "repos/$target/actions/runs?per_page=1" --jq .total_count \
       >/dev/null 2>&1; then
     fail "token cannot read Actions runs for $target"
-    note "Recreate it with the pr-maintainer profile or inspect organization policy."
+    note "Check Actions read access, repository selection and organization policy."
     VERIFIED_TOKEN=""
     return 1
   fi
@@ -2911,7 +2860,7 @@ cmd_token_check() {
 }
 
 cmd_gh() {
-  local repo="." slug="" selector="" separator=0 refresh=0
+  local repo="." slug="" selector="" separator=0
   while (($# > 0)); do
     case "$1" in
       --)
@@ -2920,7 +2869,7 @@ cmd_gh() {
         break
         ;;
       --refresh)
-        refresh=1
+        # Compatibility: every lookup now reads the vault.
         shift
         ;;
       --repo)
@@ -2991,6 +2940,10 @@ cmd_gh() {
     return 2
   fi
 
+  if [[ "$1" == auth ]]; then
+    fail "Use identity status or token-check. The wrapper does not manage gh logins."
+    return 2
+  fi
   if [[ "$selector" == identity ]] && ! valid_slug "$slug"; then
     fail "identity slugs must start with a letter or number and contain only"
     fail "letters, numbers, dot, underscore and hyphen"
@@ -3012,9 +2965,7 @@ cmd_gh() {
     configured_user="$RESOLVED_GITHUB_USER"
   fi
 
-  local cache_mode=use
-  ((refresh == 1)) && cache_mode=refresh
-  load_verified_token "$title" "$configured_user" "$cache_mode" || return 1
+  load_verified_token "$title" "$configured_user" || return 1
 
   # A non-empty GH_TOKEN takes precedence over gh's stored login. Pinning the
   # host and validating the token's account before the requested command makes
@@ -3046,6 +2997,7 @@ main() {
     load) cmd_load ;;
     unload) cmd_unload ;;
     gh) cmd_gh "$@" ;;
+    token-setup) cmd_token_setup "$@" ;;
     token-check) cmd_token_check "$@" ;;
     token) cmd_token "$@" ;;
     -h | --help | help) usage ;;

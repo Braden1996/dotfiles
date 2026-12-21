@@ -1,198 +1,141 @@
 # GitHub credentials
 
-GitHub authentication and commit signing use per-machine SSH keys generated in
-1Password. Private keys are streamed into the OS SSH agent and are never
-written to a key file.
+Use a unique machine name for each computer. GitHub issues the credentials and
+can revoke each one independently. 1Password delivers them to the right machine.
+There are three different lifetimes to keep in mind.
 
-## What lives where
+| Credential | Where it lives | When it expires |
+| --- | --- | --- |
+| GitHub API token for `gh` | Machine-specific 1Password API Credential, read into process memory for each invocation | The GitHub form requests 365 days by default. GitHub or the organization can set an earlier date. |
+| SSH authentication and signing keys for Git | 1Password and the Mac’s SSH agent. Public halves and routing files are local. | Work agent copies last nine hours. Personal copies last until logout. |
+| Work Mac’s 1Password service account token | Login Keychain, entered through `identity store-token` | Governed independently by 1Password. The work machine needs this to reload credentials. |
 
-- 1Password: private keys, Git identities and optional GitHub API tokens.
-- Local disk: public keys, `allowed_signers`, SSH host aliases and generated
-  Git identity routing.
-- Personal Mac: `op` authenticates through the 1Password desktop app.
-- Work Mac: the desktop app is available for work use. Dotfiles still run
-  `op` with a vault-scoped service account token kept in the login
-  Keychain. Loaded keys expire from the agent after nine hours.
-- Both: GitHub SSH connections (`Match exec` in `~/.ssh/config`) and Git's
-  SSH signing program run `braden-dots identity preflight`, which reloads
-  missing keys and stays silent when they are loaded. After a failed reload it
-  waits five minutes before trying again. `BRADEN_DOTS_PREFLIGHT=0` skips it.
+## Personal Mac
 
-The configured `opVault` is a trust boundary. Personal and work machines should
-use different vaults.
-
-## Personal machine
+Follow the [Mac setup](../README.md#mac). The initial personal GitHub CLI
+login publishes the machine’s SSH public keys. For API commands the wrapper
+requires a machine token even when the CLI already has a valid login.
 
 ```sh
 braden-dots init
-braden-dots identity status --repo .
-braden-dots identity test
+braden-dots identity status --repo . --json
+braden-dots identity token-check --repo .
+braden-dots identity gh --repo . -- run list --branch master
 ```
 
-`setup` creates the machine’s authentication and signing keys in 1Password,
-publishes their public halves to the active `gh` account, writes local routing
-and loads the private keys into the agent.
+During init, `identity token-setup` checks the dotfiles origin and its expected
+SSH route. On a personal Mac with a missing default token it asks for
+confirmation before opening GitHub. Review the owner, choose **Only select
+repositories**, select the intended repository and confirm the permissions.
+Paste the result at the hidden prompt. The helper verifies the login and
+pipes the item to 1Password. It keeps existing items and never creates a
+token without confirmation during init.
 
-## Work machine
+To finish later, run `braden-dots identity token-setup --repo .` in the
+repository. Interactive `braden-dots doctor` checks dotfiles API access too.
+A read check covers the account, repository, Actions and pull requests.
+Public repositories can be readable even without an explicit selection.
+Review actual grants on [GitHub](https://github.com/settings/personal-access-tokens).
 
-Provision its keys from a trusted personal Mac that has write access to the
-work vault:
+## Work Mac
+
+Use one dedicated vault and one [read-only service account](https://developer.1password.com/docs/service-accounts/)
+per machine. Put only credentials approved for that machine in its vault.
+A service account can read those items unattended. Anyone with access to the
+unlocked Keychain may be able to use it. This setup does **not** prompt for
+approval per Git operation. Leave personal credentials out if that is required.
+
+On a trusted personal Mac, select the intended GitHub account for publishing
+the public keys. Prepare the work Mac’s default pair and an API credential
+for the relevant repository. Substitute the correct owner and repository.
 
 ```sh
-gh auth switch -h github.com -u <github-login>
-braden-dots identity provision <work-machine> \
-  --vault '<work-vault-id>' \
-  --github-user <github-login>
+machine=work-mac-01
+vault=work-vault-id
+login=work-login
+gh auth switch -h github.com -u "$login"
+braden-dots identity provision "$machine" --vault "$vault" --github-user "$login"
+braden-dots identity provision-token "$machine" --vault "$vault" \
+  --github-user "$login" --target owner/repo
 ```
 
-On the work Mac, use the same machine name during the initial Chezmoi
-bootstrap, then:
-
-```sh
-braden-dots identity store-token
-braden-dots init
-braden-dots identity status
-```
-
-`setup` intentionally limits the work service account to syncing and loading
-the pair provisioned above. Its actual vault permissions are enforced by
-1Password rather than inferred by `braden-dots`.
+On the work Mac choose the work profile, machine name, default work login and
+vault above. Use `braden-dots identity store-token` for the **1Password service
+account**. Then run `braden-dots init`. The work profile only reads provisioned
+items. It does not open GitHub, create items or require a personal login.
+A legacy plaintext service account file is ignored on macOS. Migrate to the
+Keychain and verify access before removing an old file.
 
 ## Extra Git identity or GitHub account
 
-An identity is an email plus `owner/**` or `owner/repo` scope:
-
-```sh
-braden-dots identity add personal <email> 'Braden1996/**' \
-  --vault '<work-vault-id>'
-```
-
-If that identity uses another GitHub account, switch `gh` to it and provision a
-separate pair for the target machine:
+If you explicitly want a work Mac to access a personal repository with a
+separate login, run these steps **on the trusted personal Mac**. Use the
+previous work machine name and vault. Use an exact repository scope.
 
 ```sh
 gh auth switch -h github.com -u Braden1996
-braden-dots identity provision <work-machine> \
-  --identity personal \
-  --vault '<work-vault-id>' \
-  --github-user Braden1996
+braden-dots identity add personal 'your-email' 'Braden1996/dotfiles' --vault "$vault"
+braden-dots identity provision "$machine" --identity personal \
+  --vault "$vault" --github-user Braden1996
+braden-dots identity provision-token "$machine" --identity personal \
+  --vault "$vault" --github-user Braden1996 --target Braden1996/dotfiles
 ```
 
-Then run `braden-dots identity sync && braden-dots identity ensure` on the
-target. Clone through the generated alias, for example:
+Never reuse a personal computer’s keys. Git’s repository scope chooses an
+identity locally. **An account SSH key can access more than that repository.**
+A fine-grained token limits the API only. For strict single-repository access,
+avoid installing an account SSH key and use a repository deploy key or API-only
+access as appropriate.
 
-```sh
-git clone git@github-personal:Braden1996/repo.git
+On the work Mac, init syncs identities and sets the source remote. To refresh
+an existing installation, run `braden-dots identity sync`, `braden-dots identity ensure`
+and `braden-dots source remote --fix`. Check `identity status --repo . --json`
+and use the reported SSH host (for example `github-personal`). The wrapper
+rejects mismatched routes. For API-only use without a checkout, specify
+`braden-dots identity gh --identity personal -- api user --jq .login`.
+
+## Windows development PCs
+
+Prepare a token on a trusted device using the Windows computer name
+(`$env:COMPUTERNAME`) and the same `provision-token` command as above.
+You can also use GitHub’s fine-grained token form and create the matching
+1Password item manually. The Windows helper supports one explicit API login
+per development profile. It leaves Git SSH configuration alone.
+
+```powershell
+.\windows\braden-dots.ps1 apply -Vault 'vault-id' -GitHubUser 'your-login'
+.\windows\github.ps1 -GitHubArgs @('run','list','--branch','master')
 ```
 
-`--github-user` prevents publishing a key to whichever `gh` account happened to
-be active.
+Personal PCs use desktop CLI integration. A work PC prompts for its separate
+1Password service account token if the session has none. Keep it out of shell
+history and persistent environment variables. The helper saves only the PC
+name, login and vault, verifies the login on each call and restores the
+previous environment. Run `doctor` to check a configured profile. Gaming
+profiles skip this setup.
 
-## GitHub CLI on a personal Mac
+## Renewal and revocation
 
-SSH authentication and signing work independently of GitHub API access.
-The wrapper normally expects a separate machine token in 1Password. To
-use an existing GitHub CLI login instead, add this setting under `[data]`
-in the personal Mac's `~/.config/chezmoi/chezmoi.toml`.
-
-```toml
-defaultGitHubApiSource = "gh"
-```
-
-Run `chezmoi apply ~/.local/libexec/braden-dots/identity`, then
-`braden-dots identity token-check --repo .` inside a repository. The wrapper
-selects the saved github.com login by `defaultGitHubUser`, ignores environment
-tokens during lookup and verifies the account with GitHub on every call.
-The login keeps its existing permissions. An absent or mismatched login stops
-the command. Work profiles and separate account routes still require their
-own vault tokens. Remove the setting and reapply to restore the vault default.
-
-## Optional GitHub API token
-
-Provision a short-lived fine-grained PAT on the target machine, or from another
-machine that can authenticate as the intended GitHub account:
-
-```sh
-braden-dots identity provision-token <machine> \
-  --vault '<target vault>' \
-  --github-user <login> \
-  --target <owner/repo> \
-  --profile pr-maintainer
-```
-
-The command asks for confirmation, opens GitHub's prefilled token form, captures
-the resulting token without echoing it or placing it in argv, verifies its
-GitHub account, and sends it to 1Password over stdin. GitHub still requires the
-repository selection and any organization approval in its UI. Use
-`--identity <slug>` when provisioning a separate account.
-
-On a work profile, this explicit command may write through the configured
-service account. 1Password remains the authority: the service account must
-have `Create Items` permission in the target vault. Other work-profile identity
-mutations remain disabled.
-
-The default account is stored as:
-
-```text
-Title:      GitHub Machine PAT (<machine>)
-Username:   <GitHub login>
-Credential: <PAT>
-```
-
-Separate accounts use `GitHub Machine PAT (<machine> <slug>)`. Rerunning
-`provision-token` never reads, replaces, or duplicates an existing item.
-Delete or rename the old item deliberately before rotating it.
-
-On the target machine, verify the token without making a GitHub change:
-
-```sh
-braden-dots identity token-check --repo .
-```
-
-This checks the token account plus repository, Actions-run, and pull-request
-read access. Organization approval may leave a newly created token unable to
-read the repository even though the token has already been stored.
-
-Run `gh` through the checked, repository-aware wrapper:
-
-```sh
-braden-dots identity gh --repo . -- pr create --fill
-```
-
-Git's generated `includeIf` rules remain the source of truth: an author-only
-scope keeps the default account, while a scope with its own key pair selects
-the matching machine-and-identity token. The wrapper rejects a mismatched SSH
-route and verifies the token’s account before running the requested command.
-Use `--identity <slug>` only when no repository route is available. The legacy
-positional form, `gh <slug> -- ...`, remains accepted.
-
-A verified 1Password token is cached in the login Keychain for an hour, so later calls
-skip both 1Password and the account check. `--refresh` rereads the item,
-`identity unload` and `identity sync` drop the cache, and
-`BRADEN_DOTS_GH_TOKEN_TTL` sets its lifetime in seconds (`0` disables it).
-`token-check` always bypasses the cache.
-
-Fine-grained PATs currently do not support every GitHub API, including the
-Checks API. `token-check` covers the read paths used for Actions and pull
-requests, but the requested `gh` operation remains the final permission test.
-
-## Retirement and limits
-
-- Retire one machine by deleting all matching GitHub keys and 1Password items.
-- Retire work access by also disabling its service account.
-- Revocation stops future vault reads. It cannot recall a private key or token
-  already copied into process or agent memory, or a GitHub token cached in the
-  Keychain for up to an hour; `identity unload` drops that cache.
-- A service account can exercise every permission granted in every vault it can
-  access. Prefer one work vault and service account per machine, grant only the
-  required item permissions, and put only credentials made for that machine or
-  explicitly approved work-accessible application secrets inside it.
-- The login Keychain improves at-rest protection; it does not isolate a token
-  from every process running as the logged-in user while unlocked.
-
-Use `braden-dots identity status --repo . --json` to inspect the effective
-author, signing-key path, and SSH route without exposing key material. The
-machine’s configured `defaultGitHubUser` owns the plain `github.com` route;
-additional accounts use the alias reported by that status command.
-
-Use `braden-dots status` and `braden-dots doctor` for the wider machine state.
+* **Agent timeout** — The next SSH connection or Git signing operation runs
+  preflight and fetches the same keys from 1Password. No other computer has
+  to be online. Failed reloads back off for five minutes. Use
+  `braden-dots identity ensure` to retry immediately.
+* **API token** — Each invocation reads `GitHub Machine PAT (<machine>)` or
+  `GitHub Machine PAT (<machine> <slug>)` and verifies GitHub’s login against
+  the item’s `username`. No PAT goes into the wrapper’s Keychain cache.
+  `identity sync` and `identity unload` remove entries left by older releases.
+  Missing, revoked or mismatched credentials stop the command.
+* **Renewal** — Mac calls warn within 14 days of the item’s recorded expiry.
+  The default `ci-reader` profile requests read access to Actions, contents,
+  pull requests and statuses. `--expires-in DAYS` customizes the requested
+  lifetime. Use `--profile pr-maintainer` only when issue and PR writes are
+  approved. If you change the date on GitHub, update the expiry in 1Password.
+  From any trusted device signed into GitHub, regenerate or replace the
+  token and update the concealed `credential` and expiry in the same API
+  Credential item. The next command reads the replacement. A read-only
+  service account cannot mint a new personal GitHub token.
+* **Retirement** — Revoke the [machine token](https://github.com/settings/personal-access-tokens)
+  and remove its [authentication and signing keys](https://github.com/settings/keys)
+  on GitHub. Revoke the machine’s 1Password service account and remove its
+  vault items. Run `braden-dots identity unload` on an available Mac. Revoking
+  vault access alone cannot recall a loaded key or a copied token.

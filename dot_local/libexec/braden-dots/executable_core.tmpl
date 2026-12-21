@@ -59,6 +59,11 @@ cmd_init() {
 		"$MODULE_DIR/flow-icons" --zed || return 1
 	fi
 
+	local source
+	source="$(dots_require_source)" || return 1
+	printf '\nChecking the GitHub API credential for the dotfiles repository\n'
+	"$MODULE_DIR/identity" token-setup --repo "$source" || return 1
+
 	printf '\nValidating the workstation\n'
 	"$MODULE_DIR/doctor"
 }

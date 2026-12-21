@@ -5,7 +5,8 @@ param(
     [string]$Action = 'plan',
     [Alias('Profile')][ValidateSet('personal','work','gaming')]
     [string]$Machine,
-    [string]$Vault
+    [string]$Vault,
+    [string]$GitHubUser
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -25,6 +26,10 @@ if (!$Machine) {
     $Machine = 'gaming'
 }
 if ($Machine -notin 'personal','work','gaming') { throw 'Invalid saved profile.' }
+
+if ($GitHubUser -and ($Machine -eq 'gaming' -or $Action -notin 'init','apply' -or !$Vault)) {
+    throw 'Configure GitHub with init or apply, a development profile and -Vault.'
+}
 
 if ($Action -eq 'sync') {
     $dirty = git -C $repo status --porcelain
@@ -125,12 +130,26 @@ if ($Machine -ne 'gaming') {
 if ($apply -and $Machine -ne 'gaming') {
     & (Join-Path $PSScriptRoot 'flow-icons.ps1') -Machine $Machine -Vault $Vault
 }
-if ($Action -eq 'doctor') {
+if ($Machine -ne 'gaming') {
+    $github = Join-Path $PSScriptRoot 'github.ps1'
+    if ($GitHubUser) {
+        & $github -Vault $Vault -GitHubUser $GitHubUser
+    } elseif (Test-Path -LiteralPath (Join-Path $settings "github-$Machine.json")) {
+        if ($Action -in 'init','doctor') { & $github }
+    } elseif ($Action -in 'init','doctor') {
+        Write-Warning "Provision GitHub Machine PAT ($env:COMPUTERNAME) in 1Password, then run apply -Vault <vault> -GitHubUser <login>."
+    }
+}
+if ($Action -eq 'doctor' -and $Machine -ne 'work') {
     if (!(Get-Command op -ErrorAction SilentlyContinue)) { throw 'Reopen PowerShell to refresh PATH, then retry.' }
     op whoami | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'Unlock the intended 1Password account and enable CLI integration.' }
 }
 if ($apply) {
-    Write-Host 'Open 1Password and enable CLI integration for the intended account. Reopen PowerShell and run doctor.'
+    if ($Machine -eq 'work') {
+        Write-Host 'Use a dedicated 1Password service account for GitHub. Reopen PowerShell and run doctor.'
+    } else {
+        Write-Host 'Open 1Password and enable CLI integration for the intended account. Reopen PowerShell and run doctor.'
+    }
     if ($Machine -ne 'work') { Write-Host 'Sign in to Steam and Battle.net. Install your games, then open CurseForge to find them.' }
 }

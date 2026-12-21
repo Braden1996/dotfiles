@@ -45,7 +45,29 @@ function mise {
     if ($args[0] -eq 'where') { Split-Path (Get-Command node -CommandType Application | Select-Object -First 1).Source }
     $global:LASTEXITCODE = 0
 }
+$github = Join-Path (Split-Path $PSScriptRoot) 'windows/github.ps1'
+$ghCalls = [Collections.Generic.List[string]]::new()
+function gh {
+    if ($env:OP_SERVICE_ACCOUNT_TOKEN -or $env:GH_HOST -ne 'github.com' -or $env:GH_TOKEN -ne 'fixture-api') {
+        throw 'Wrong authentication context.'
+    }
+    $ghCalls.Add(($args -join '|'))
+    $global:LASTEXITCODE = 0
+    if ($args[0] -eq 'api') {
+        if ($seen.ContainsKey('wrongLogin')) { return 'wrong-login' }
+        return 'developer'
+    }
+}
 function op {
+    if ($args[2] -like 'GitHub Machine PAT*') {
+        if (($args -join '|') -cne 'item|get|GitHub Machine PAT (CI-PC)|--vault|Test<>Vault|--format|json|--reveal' -or
+            $env:OP_SERVICE_ACCOUNT_TOKEN -ne 'fixture-service' -or $env:OP_CACHE -ne 'false') {
+            throw 'Wrong work account, machine or vault.'
+        }
+        $global:LASTEXITCODE = 0
+        if ($seen.ContainsKey('revoked')) { $global:LASTEXITCODE = 1; return }
+        return '{"fields":[{"label":"username","value":"developer"},{"label":"credential","value":"fixture-api"}]}'
+    }
     if (($args -join '|') -cne 'item|get|Flow Icons License|--vault|Test<>Vault|--fields|label=license key|--reveal') {
         throw 'Wrong vault or field selection.'
     }
@@ -134,6 +156,34 @@ try {
         $beforeWork = $events.Count
         & $scriptPath init -Machine work
         & $scriptPath apply
+        $oldComputer = $env:COMPUTERNAME
+        $oldService = $env:OP_SERVICE_ACCOUNT_TOKEN
+        $oldToken = $env:GH_TOKEN
+        try {
+            $env:COMPUTERNAME = 'CI-PC'
+            $env:OP_SERVICE_ACCOUNT_TOKEN = 'fixture-service'
+            $env:GH_TOKEN = 'fixture-ambient'
+            & $scriptPath apply -Vault 'Test<>Vault' -GitHubUser developer
+            & $github -GitHubArgs @('run','list')
+            $seen['wrongLogin'] = $true
+            try { & $github -GitHubArgs @('run','list'); throw 'Accepted incorrect account.' }
+            catch { if ($_ -notmatch 'could not verify') { throw } }
+            $seen.Remove('wrongLogin')
+            $seen['revoked'] = $true
+            try { & $github -GitHubArgs @('run','list'); throw 'Accepted missing credential.' }
+            catch { if ($_ -notmatch 'Cannot read') { throw } }
+            $seen.Remove('revoked')
+            $config = Join-Path $root 'braden-dots/github-work.json'
+            if ((Get-Content -Raw $config) -match 'fixture-' -or $env:GH_TOKEN -ne 'fixture-ambient' -or
+                $env:OP_SERVICE_ACCOUNT_TOKEN -ne 'fixture-service') { throw 'Leaked a credential or changed the environment.' }
+            if (($ghCalls -join ',') -ne 'api|user|--jq|.login,api|user|--jq|.login,run|list,api|user|--jq|.login') {
+                throw 'Unexpected GitHub calls.'
+            }
+        } finally {
+            $env:COMPUTERNAME = $oldComputer
+            $env:OP_SERVICE_ACCOUNT_TOKEN = $oldService
+            $env:GH_TOKEN = $oldToken
+        }
         if ($events.Count -ne $beforeWork) { throw 'Work installed a personal app.' }
         if ((Get-Content -Raw $custom).Trim() -ne 'Local instructions') { throw 'Replaced local instructions.' }
         $source = Join-Path (Split-Path $PSScriptRoot) '.chezmoitemplates/agent-guidance.md.tmpl'

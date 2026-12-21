@@ -46,6 +46,8 @@ braden-dots identity test
 braden-dots app list
 ```
 
+On a personal Mac, init checks for this Mac’s GitHub token in 1Password. If it is missing, review the prefilled GitHub form, select only `dotfiles` and paste the generated token at the hidden prompt. The default requests read access for a year. Work Macs only verify credentials prepared in their dedicated vault. See [machine credentials and renewal](docs/credentials.md).
+
 The first apply installs Flow Dim in Zed. During `braden-dots init`, approve the one-time [Flow Icons Premium prompt](docs/secrets.md#flow-icons) to use the licence in your chosen vault. Restart Zed if it was already open.
 
 On a personal Mac, finish the Battle.net installer in `/Applications` when it opens. Setup also installs Steam and CurseForge.
@@ -64,7 +66,14 @@ gh auth switch -h github.com -u "$login" &&
   braden-dots identity provision "$machine" --vault "$vault" --github-user "$login"
 ```
 
-Switch back to your usual GitHub account. On the work Mac, [start at step 1](#mac).
+Prepare an API token for the account that will access the dotfiles. For a separate personal account, use the [scoped identity instructions](docs/credentials.md#extra-git-identity-or-github-account) instead of this default-route example.
+
+```sh
+braden-dots identity provision-token "$machine" --vault "$vault" \
+  --github-user "$login" --target Braden1996/dotfiles
+```
+
+Switch back to your usual GitHub account. On the work Mac, [start at step 1](#mac). Never sign in to personal GitHub there.
 
 ## Windows
 
@@ -80,6 +89,8 @@ cd "$HOME\dotfiles"
 Choose `gaming` for the PC, `personal` for a development PC with games, or `work` for development without games. Use the same name on both lines. Read the plan before running init. [Windows packages and troubleshooting](docs/apps.md#windows)
 
 Sign in to the intended 1Password account and turn on CLI integration. Open a new PowerShell window and go to `$HOME\dotfiles`. Development profiles install Flow Dim in Zed. If you signed in after setup, run `.\windows\braden-dots.ps1 apply -Vault 'your vault name or ID'` and approve [premium activation](docs/secrets.md#flow-icons). Run `.\windows\braden-dots.ps1 doctor` to check the account. On personal and gaming PCs, sign in to Steam and Battle.net, install your games, then open CurseForge to find them.
+
+For a development PC, [prepare a GitHub credential](docs/credentials.md#windows-development-pcs) named for `$env:COMPUTERNAME`. Add `-GitHubUser 'your-login' -Vault 'your-vault'` to init or apply to verify and remember the account. Gaming skips GitHub setup.
 
 ## Everyday commands
 

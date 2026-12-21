@@ -63,6 +63,7 @@ assert_tokens_not_logged() {
 			fixture-default-correct \
 			fixture-managed-correct \
 			fixture-scoped-correct \
+			fixture-scoped-renewed \
 			fixture-scoped-wrong \
 			fixture-legacy; do
 			assert_not_contains "$log" "$token_value" \
@@ -104,7 +105,7 @@ new_case() {
 	# Preflight state must stay inside the case, never the developer's real one.
 	export XDG_STATE_HOME="$FAKE_STATE/state"
 	unset FAKE_AGENT_STATEFUL
-	unset BRADEN_DOTS_GH_TOKEN_TTL
+	unset FAKE_OP_EXPIRES FAKE_GH_REVOKED
 	unset BRADEN_DOTS_PREFLIGHT
 	unset FAKE_GH_FAIL_TYPE
 	unset FAKE_GH_USER
@@ -242,7 +243,7 @@ case "${1:-} ${2:-}" in
 	;;
 "item template")
 	printf '%s\n' \
-		'{"title":"","category":"API_CREDENTIAL","fields":[{"id":"username","label":"username","type":"STRING","value":""},{"id":"credential","label":"credential","type":"CONCEALED","value":""}]}'
+		'{"title":"","category":"API_CREDENTIAL","fields":[{"id":"username","label":"username","type":"STRING","value":""},{"id":"expires","type":"DATE"},{"id":"credential","label":"credential","type":"CONCEALED","value":""}]}'
 	;;
 "item get")
 	wanted=${3:-}
@@ -279,6 +280,7 @@ case "${1:-} ${2:-}" in
 		jq -cn --arg id "$id" --arg title "$title" \
 			--arg username "$username" --arg credential "$credential" '
 				{id: $id, title: $title, fields: [
+					{id: "expires", value: env.FAKE_OP_EXPIRES},
 					{id: "username", label: "username", type: "STRING", value: $username},
 					{id: "credential", label: "credential", type: "CONCEALED", value: $credential}
 				]}
@@ -441,6 +443,10 @@ fixture-scoped-correct)
 	token_context=scoped-correct
 	token_user=Braden1996
 	;;
+fixture-scoped-renewed)
+	token_context=scoped-renewed
+	token_user=Braden1996
+	;;
 fixture-scoped-wrong)
 	token_context=scoped-wrong
 	token_user=SomebodyElse
@@ -477,17 +483,13 @@ if [[ "${1:-}" == api && "${2:-}" == repos/* ]]; then
 fi
 
 case "${1:-} ${2:-}" in
-"auth token")
-	[[ "$*" == "auth token --hostname github.com --user default-account" ]] || exit 1
-	[[ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" && "${GH_HOST:-}" == github.com ]] || exit 1
-	printf '%s' "${FAKE_NAMED_LOGIN-fixture-default-correct}"
-	;;
 "auth status")
 	printf "Token scopes: 'repo', 'admin:ssh_signing_key'\n" >&2
 	;;
 "auth refresh")
 	;;
 "api user" | "api /user")
+	[[ -z "${FAKE_GH_REVOKED:-}" ]] || exit 1
 	printf '%s\n' "$token_user"
 	;;
 "pr create")
@@ -702,7 +704,6 @@ render_helper() {
   gitName = "Dotfiles Test"
   defaultEmail = "default@example.com"
   defaultGitHubUser = "$default_github_user"
-  defaultGitHubApiSource = "${6:-1password}"
   opVault = "$vault"
   opTokenKeychainService = "dotfiles-test-token"
 EOF
@@ -847,18 +848,46 @@ test_token_provision_safety_boundaries() {
 	assert_tokens_not_logged
 
 	new_case work-token-provision
-	printf '%s\n' fixture-managed-correct |
-		run_helper "$work_helper" provision-token ci-work \
-			--vault "Target<>Vault" \
-			--github-user braden-marshall_isembard \
-			--target Isembard-Mason/mason-os \
-			--no-open \
-			--yes >/dev/null
-	assert_eq 1 \
-		"$(item_count "GitHub Machine PAT (ci-work)" "Target<>Vault")" \
-		"explicit service-account token provisioning should create the vault item"
-	assert_eq 0 "$(wc -l <"$FAKE_STATE/browser-opens" | tr -d ' ')" \
-		"--no-open should leave browser state untouched"
+	if run_helper "$work_helper" provision-token ci-work \
+		--vault "Target<>Vault" --github-user braden-marshall_isembard \
+		--target Isembard-Mason/mason-os --yes </dev/null >/dev/null 2>&1; then
+		fail "work must never provision API credentials"
+	fi
+	[[ ! -s "$FAKE_STATE/op-calls" && ! -s "$FAKE_STATE/browser-opens" ]] ||
+		fail "work provisioning must stop before the vault or browser"
+}
+
+test_machine_token_setup() {
+	new_case machine-token-setup
+	local repo="$FAKE_STATE/repo"
+	git init -q "$repo"
+	# shellcheck disable=SC2088
+	git -C "$repo" config user.signingkey "~/.ssh/id_github_sign.pub"
+	git -C "$repo" remote add origin git@github.com:default-account/dotfiles.git
+	if run_helper "$missing_identity_helper" gh --repo "$repo" -- run list >/dev/null 2>&1; then
+		fail "a machine without a configured default login must stop"
+	fi
+	if run_helper "$work_helper" gh --repo "$repo" -- auth login >/dev/null 2>&1; then
+		fail "the wrapper cannot start a work login"
+	fi
+	[[ ! -s "$FAKE_STATE/op-calls" ]] || fail "lookup before checking identity and command"
+	if run_helper "$work_helper" token-setup --repo "$repo" </dev/null >/dev/null 2>&1; then
+		fail "work must require the provisioned item"
+	fi
+	if run_helper "$personal_helper" token-setup --repo "$repo" </dev/null >"$FAKE_STATE/message" 2>&1; then
+		fail "personal provisioning needs explicit consent"
+	fi
+	assert_contains "$FAKE_STATE/message" "365 days (ci-reader)" "default should request read access"
+	assert_not_contains "$FAKE_STATE/message" "=write" "default must be read-only"
+	seed_item default-token "API Credential" \
+		"GitHub Machine PAT (ci-personal)" "Configured Vault" \
+		"" "" "" "default-account" "fixture-default-correct"
+	export FAKE_OP_EXPIRES=$(($(date +%s) + 86400))
+	run_helper "$personal_helper" token-setup --repo "$repo" >"$FAKE_STATE/message" 2>&1
+	assert_contains "$FAKE_STATE/message" "due for renewal" "warn before expiry"
+	run_helper "$personal_helper" token-setup --repo "$repo" >/dev/null 2>&1
+	assert_eq 2 "$(account_checks)" "setup must recheck existing items"
+	[[ ! -s "$FAKE_STATE/browser-opens" ]] || fail "unexpected GitHub sign-in"
 	assert_tokens_not_logged
 }
 
@@ -1084,41 +1113,6 @@ test_gh_wrapper_correct_scoped_token() {
 	unset raw_token
 }
 
-test_personal_cli_login() {
-	new_case gh-personal-login
-	local helper="$temp_root/login-personal" repo="$FAKE_STATE/repo"
-	render_helper personal ci-personal "Configured Vault" "$helper" default-account gh
-	git init -q "$repo"
-	git -C "$repo" remote add origin git@github.com:default-account/dotfiles.git
-	GH_TOKEN=fixture-scoped-wrong GITHUB_TOKEN=fixture-scoped-wrong \
-		run_helper "$helper" gh --repo "$repo" -- pr create --title test >/dev/null
-	run_helper "$helper" token-check --repo "$repo" >/dev/null
-	assert_eq 2 "$(grep -Fc $'auth\ttoken\t--hostname\tgithub.com\t--user\tdefault-account' "$FAKE_STATE/gh-calls")" \
-		"each request should use the configured login"
-	assert_eq 2 "$(grep -Fc $'api\tuser' "$FAKE_STATE/gh-calls")" "always verify the named account"
-	[[ ! -s "$FAKE_STATE/op-calls" && ! -s "$FAKE_STATE/keychain" ]] ||
-		fail "the explicit CLI route must bypass vault and token cache"
-
-	local rejected
-	for rejected in "" fixture-scoped-wrong; do
-		if FAKE_NAMED_LOGIN="$rejected" run_helper "$helper" gh --repo "$repo" -- pr create >/dev/null 2>&1; then
-			fail "missing or wrong-account named login was accepted"
-		fi
-	done
-	assert_eq 1 "$(grep -Fc $'pr\tcreate' "$FAKE_STATE/gh-calls")" "rejected logins must not run commands"
-	[[ ! -s "$FAKE_STATE/op-calls" ]] || fail "must not fall back to the vault"
-	if run_helper "$helper" gh --identity other -- pr create >/dev/null 2>&1; then
-		fail "a scoped identity must not inherit the personal login"
-	fi
-	assert_contains "$FAKE_STATE/op-calls" "GitHub Machine PAT (ci-personal other)" "scoped route uses its vault"
-	render_helper work ci-work "Target<>Vault" "$helper" default-account gh
-	if run_helper "$helper" gh --repo "$repo" -- pr create >/dev/null 2>&1; then
-		fail "work machines must not use a personal CLI login"
-	fi
-	assert_contains "$FAKE_STATE/op-calls" "GitHub Machine PAT (ci-work)" "work route uses its vault"
-	assert_tokens_not_logged
-}
-
 test_gh_wrapper_resolves_repository_account() {
 	new_case gh-repo-default
 	seed_item default-token "API Credential" \
@@ -1249,10 +1243,14 @@ test_raw_token_legacy_and_no_scoped_fallback() {
 		"Target<>Vault" "" "" "" "" "fixture-legacy"
 
 	local raw_token
-	raw_token="$(run_helper "$work_helper" token)"
-	if [[ "$raw_token" != fixture-legacy ]]; then
-		fail "token without an identity should retain the legacy item behavior"
+	if raw_token="$(run_helper "$work_helper" token 2>/dev/null)"; then
+		fail "never use a shared legacy token"
 	fi
+	seed_item default-token "API Credential" \
+		"GitHub Machine PAT (ci-work)" "Target<>Vault" \
+		"" "" "" "default-account" "fixture-default-correct"
+	raw_token="$(run_helper "$work_helper" token)"
+	[[ "$raw_token" == fixture-default-correct ]] || fail "expected machine token"
 	if run_helper "$work_helper" token personal >/dev/null 2>&1; then
 		fail "token personal must not fall back to the legacy token item"
 	fi
@@ -1550,7 +1548,6 @@ test_gh_wrapper_reads_token_once() {
 	seed_item scoped-token "API Credential" \
 		"GitHub Machine PAT (ci-work personal)" "Target<>Vault" \
 		"" "" "" "Braden1996" "fixture-scoped-correct"
-	export BRADEN_DOTS_GH_TOKEN_TTL=0
 	run_helper "$work_helper" gh personal -- pr create --title test >/dev/null
 
 	assert_eq 1 "$(wc -l <"$FAKE_STATE/op-calls" | tr -d ' ')" \
@@ -1562,45 +1559,32 @@ test_gh_wrapper_reads_token_once() {
 	assert_tokens_not_logged
 }
 
-test_gh_wrapper_caches_verified_token() {
-	new_case gh-token-cache
+test_gh_wrapper_refreshes_token() {
+	new_case gh-rotation
 	seed_item scoped-token "API Credential" \
 		"GitHub Machine PAT (ci-work personal)" "Target<>Vault" \
 		"" "" "" "Braden1996" "fixture-scoped-correct"
-	run_helper "$work_helper" gh personal -- pr create --title one >/dev/null
-	run_helper "$work_helper" gh personal -- pr create --title two >/dev/null
-
-	assert_eq 1 "$(token_reads)" \
-		"a cached token should not be read from 1Password again"
-	assert_eq 1 "$(account_checks)" \
-		"a cached token should not repeat the account check"
-	assert_contains "$FAKE_STATE/gh-calls" $'pr\tcreate\t--title\ttwo' \
-		"a cached token should still run the requested command"
-	if grep -Fvx scoped-correct "$FAKE_STATE/gh-contexts" >/dev/null; then
-		fail "every gh invocation should use the scoped credential"
+	export GH_TOKEN=fixture-legacy GITHUB_TOKEN=fixture-legacy
+	run_helper "$work_helper" gh personal -- pr create --title test >/dev/null
+	run_helper "$work_helper" gh personal -- pr create --title test >/dev/null
+	assert_eq 2 "$(token_reads)" "read the machine item every time"
+	assert_eq 2 "$(account_checks)" "verify every call"
+	export FAKE_GH_REVOKED=1
+	if run_helper "$work_helper" gh personal -- pr create --title test >/dev/null 2>&1; then
+		fail "revocation must stop the command"
 	fi
-	assert_contains "$FAKE_STATE/keychain" \
-		$'braden-dots-github-token\tGitHub Machine PAT (ci-work personal) @ Target<>Vault' \
-		"the cache entry should be keyed by token item and vault"
-	assert_tokens_not_logged
-
-	run_helper "$work_helper" gh personal --refresh -- pr create --title three \
-		>/dev/null
-	assert_eq 2 "$(token_reads)" "--refresh should reread 1Password"
-	assert_eq 2 "$(account_checks)" "--refresh should re-verify the account"
-
-	# An entry older than its lifetime is ignored and replaced.
-	awk -F'\t' 'BEGIN { OFS = "\t" } { sub(/^v1 [0-9]+ /, "v1 1 ", $3); print }' \
-		"$FAKE_STATE/keychain" >"$FAKE_STATE/keychain.next"
-	mv "$FAKE_STATE/keychain.next" "$FAKE_STATE/keychain"
-	run_helper "$work_helper" gh personal -- pr create --title four >/dev/null
-	assert_eq 3 "$(token_reads)" "an expired cache entry should be refetched"
-
-	run_helper "$work_helper" unload >/dev/null
-	assert_eq 0 "$(wc -l <"$FAKE_STATE/keychain" | tr -d ' ')" \
-		"unload should drop cached tokens"
-	run_helper "$work_helper" gh personal -- pr create --title five >/dev/null
-	assert_eq 4 "$(token_reads)" "a dropped cache should read 1Password again"
+	unset FAKE_GH_REVOKED
+	: >"$FAKE_STATE/items"
+	if run_helper "$work_helper" gh personal -- pr create --title test >/dev/null 2>&1; then
+		fail "missing vault item must stop the command even with an ambient login"
+	fi
+	seed_item rotated-token "API Credential" \
+		"GitHub Machine PAT (ci-work personal)" "Target<>Vault" \
+		"" "" "" "Braden1996" "fixture-scoped-renewed"
+	run_helper "$work_helper" gh personal -- pr create --title test >/dev/null
+	assert_contains "$FAKE_STATE/gh-contexts" "scoped-renewed" "use a rotated token immediately"
+	assert_eq 3 "$(grep -c '^pr' "$FAKE_STATE/gh-calls")" "only verified calls may run"
+	[[ ! -s "$FAKE_STATE/keychain" ]] || fail "never store a PAT in Keychain"
 	assert_tokens_not_logged
 }
 
@@ -1729,18 +1713,18 @@ run_test "gh wrapper rejects empty token" test_gh_wrapper_empty_token
 run_test "gh wrapper rejects missing username" test_gh_wrapper_missing_username
 run_test "gh wrapper rejects wrong token account" test_gh_wrapper_wrong_token_account
 run_test "gh wrapper uses correct scoped token" test_gh_wrapper_correct_scoped_token
-run_test "personal CLI login selection and isolation" test_personal_cli_login
 run_test "gh wrapper resolves repository account" test_gh_wrapper_resolves_repository_account
 run_test "gh wrapper rejects repository route mismatch" test_gh_wrapper_rejects_repository_route_mismatch
 run_test "gh wrapper rejects default token label mismatch" test_gh_wrapper_rejects_default_token_label_mismatch
 run_test "token-check verifies repository access" test_token_check_verifies_repository_access
 run_test "gh wrapper reads its token in one request" test_gh_wrapper_reads_token_once
-run_test "gh wrapper caches verified tokens" test_gh_wrapper_caches_verified_token
+run_test "gh wrapper handles revocation and rotation" test_gh_wrapper_refreshes_token
+run_test "setup requires the routed machine credential" test_machine_token_setup
 run_test "gh wrapper never caches a rejected token" test_gh_wrapper_does_not_cache_rejected_token
 run_test "token-check bypasses the token cache" test_token_check_bypasses_cache
 run_test "preflight reloads expired keys" test_preflight_reloads_expired_keys
 run_test "preflight backs off after a failed reload" test_preflight_backs_off_after_failure
-run_test "raw token legacy behavior is isolated" test_raw_token_legacy_and_no_scoped_fallback
+run_test "raw token requires machine-specific items" test_raw_token_legacy_and_no_scoped_fallback
 run_test "end-to-end cross-vault workflow" test_end_to_end_cross_vault_workflow
 run_test "load default and identity keypairs" test_loads_default_and_identity_pairs
 run_test "partial pair preserves routing" test_partial_pair_preserves_routing
