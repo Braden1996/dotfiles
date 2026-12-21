@@ -31,10 +31,11 @@ for profile in personal work; do
 	! grep -q '^tap ' "$root/packages" || exit 1
 	render dot_local/libexec/braden-dots/executable_apps.tmpl companion
 	: >"$TEST_LOG"
-	PATH=/usr/bin:/bin bash "$root/companion" list >"$root/list"
+	# The companion checks uname before it sets its Homebrew PATH.
+	PATH="$root/bin:/usr/bin:/bin" bash "$root/companion" list >"$root/list"
 	[[ ! -s "$TEST_LOG" ]]
 	grep -q 'CleanShot X' "$root/list"
-	PATH=/usr/bin:/bin bash "$root/companion" store >/dev/null
+	PATH="$root/bin:/usr/bin:/bin" bash "$root/companion" store >/dev/null
 	grep -q '640199958 497799835' "$TEST_LOG"
 	if [[ "$profile" == personal ]]; then
 		grep -q '6452471855 1504940162 6445813049' "$TEST_LOG"

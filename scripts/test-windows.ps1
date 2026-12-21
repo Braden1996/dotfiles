@@ -146,6 +146,11 @@ try {
     $seen['fail'] = $true
     try { & $scriptPath apply; throw 'Expected a lookup failure.' }
     catch { if ($_ -notmatch 'WinGet lookup') { throw } }
+    # Verify recovery and leave the runner with a real successful lookup.
+    # GitHub Actions propagates LASTEXITCODE, including the fake failure above.
+    $seen.Remove('fail')
+    & $scriptPath status
+    if ($LASTEXITCODE -ne 0) { throw 'Lookup did not recover.' }
     if ($events.Count -ne $installed) { throw 'Install after failed lookup.' }
     Write-Host 'Windows profile and repeat-run tests passed.'
 } finally {

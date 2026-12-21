@@ -88,6 +88,25 @@ git clone git@github-personal:Braden1996/repo.git
 `--github-user` prevents publishing a key to whichever `gh` account happened to
 be active.
 
+## GitHub CLI on a personal Mac
+
+SSH authentication and signing work independently of GitHub API access.
+The wrapper normally expects a separate machine token in 1Password. To
+use an existing GitHub CLI login instead, add this setting under `[data]`
+in the personal Mac's `~/.config/chezmoi/chezmoi.toml`.
+
+```toml
+defaultGitHubApiSource = "gh"
+```
+
+Run `chezmoi apply ~/.local/libexec/braden-dots/identity`, then
+`braden-dots identity token-check --repo .` inside a repository. The wrapper
+selects the saved github.com login by `defaultGitHubUser`, ignores environment
+tokens during lookup and verifies the account with GitHub on every call.
+The login keeps its existing permissions. An absent or mismatched login stops
+the command. Work profiles and separate account routes still require their
+own vault tokens. Remove the setting and reapply to restore the vault default.
+
 ## Optional GitHub API token
 
 Provision a short-lived fine-grained PAT on the target machine, or from another
@@ -147,7 +166,7 @@ route and verifies the token’s account before running the requested command.
 Use `--identity <slug>` only when no repository route is available. The legacy
 positional form, `gh <slug> -- ...`, remains accepted.
 
-A verified token is cached in the login Keychain for an hour, so later calls
+A verified 1Password token is cached in the login Keychain for an hour, so later calls
 skip both 1Password and the account check. `--refresh` rereads the item,
 `identity unload` and `identity sync` drop the cache, and
 `BRADEN_DOTS_GH_TOKEN_TTL` sets its lifetime in seconds (`0` disables it).

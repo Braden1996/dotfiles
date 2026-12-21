@@ -43,6 +43,7 @@ readonly GIT_NAME={{ .gitName | quote }}
 readonly DEFAULT_EMAIL={{ .defaultEmail | quote }}
 readonly DEFAULT_GITHUB_USER={{ get . "defaultGitHubUser" | default "" | quote }}
 readonly MACHINE_TYPE={{ .machineType | quote }}
+readonly DEFAULT_API_SOURCE={{ if eq .machineType "personal" }}{{ get . "defaultGitHubApiSource" | default "1password" | quote }}{{ else }}"1password"{{ end }}
 readonly TOKEN_ITEM={{ .credentials.tokenItem | quote }}
 readonly TOKEN_ITEM_PREFIX={{ .credentials.tokenItemPrefix | quote }}
 readonly PUBLIC_FIELD={{ .credentials.publicKeyField | quote }}
@@ -100,8 +101,8 @@ Commands:
   unload        Drop the loaded keys from the ssh-agent
   gh            Run gh with the verified token for a repository's account
                 gh [--repo PATH | --identity SLUG] [--refresh] -- <gh arguments...>
-                Verified tokens are cached in the keychain for an hour;
-                --refresh rereads 1Password. `unload` drops the cache.
+                Vault tokens are cached in the keychain for an hour;
+                --refresh rereads 1Password. Named CLI logins are always verified.
   token-check   Verify the repository token, account and read access
                 token-check [--repo PATH]
   token         Print a GitHub token from the vault
@@ -735,6 +736,7 @@ cmd_status_json() {
     --arg machine "$MACHINE" \
     --arg backend "$BACKEND" \
     --arg defaultGitHubUser "$DEFAULT_GITHUB_USER" \
+    --arg defaultGitHubApiSource "$DEFAULT_API_SOURCE" \
     --arg keyLifetime "$KEY_LIFETIME" \
     --argjson agentReachable "$reachable" \
     --argjson managedKeyCount "$MANAGED_KEY_COUNT" \
@@ -750,6 +752,7 @@ cmd_status_json() {
         },
         credentials: {
           backend: $backend,
+          defaultGitHubApiSource: $defaultGitHubApiSource,
           defaultGitHubUser: (
             if $defaultGitHubUser == "" then null else $defaultGitHubUser end
           ),
@@ -771,6 +774,7 @@ cmd_status_human() {
   local status=0
   cmd_status_human_base || status=$?
   note "configured github.com login: ${DEFAULT_GITHUB_USER:-<unset>}"
+  note "default GitHub API credential source: $DEFAULT_API_SOURCE"
   if [[ "$BACKEND" == service-account ]]; then
     note "managed keys expire from the agent after $KEY_LIFETIME"
   fi
@@ -1150,9 +1154,8 @@ check the configured token with:
 
   braden-dots identity token-check --repo .
 
-If it is missing, run `braden-dots identity provision-token` explicitly on this
-machine. 1Password permits the item write only when the configured service
-account has Create Items permission in the target vault.
+For a missing vault token, see the provisioning steps in docs/credentials.md.
+Personal Macs can explicitly select a named GitHub CLI login there instead.
 DONE
 }
 
@@ -2731,12 +2734,34 @@ load_verified_token() {
 
   VERIFIED_TOKEN=""
   VERIFIED_TOKEN_USER=""
-  if [[ "$cache_mode" == use ]] &&
-    read_cached_token "$title" "$configured_user"; then
-    return 0
+  # Only the default repository route supplies a configured login. Select
+  # the source before consulting a cache or vault. Never fall back between
+  # accounts or use an ambient token when the selected credential is missing.
+  if [[ "$title" == "$(machine_item_title token "$MACHINE")" &&
+        "$DEFAULT_API_SOURCE" == gh && "$MACHINE_TYPE" == personal ]]; then
+    if ! valid_github_user "$configured_user"; then
+      fail "the personal GitHub CLI route requires a configured defaultGitHubUser"
+      return 1
+    fi
+    cache_mode=bypass
+    expected_user="$configured_user"
+    title="GitHub CLI login for $configured_user"
+    if ! FETCHED_TOKEN="$(
+      unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN
+      GH_HOST=github.com gh auth token --hostname github.com --user "$configured_user" 2>/dev/null
+    )" || [[ -z "$FETCHED_TOKEN" || "$FETCHED_TOKEN" =~ [[:space:]] ]]; then
+      FETCHED_TOKEN=""
+      fail "could not load $title from the local GitHub CLI"
+      return 1
+    fi
+  else
+    if [[ "$cache_mode" == use ]] &&
+      read_cached_token "$title" "$configured_user"; then
+      return 0
+    fi
+    fetch_token_item "$title" || return 1
+    expected_user="$FETCHED_TOKEN_USER"
   fi
-  fetch_token_item "$title" || return 1
-  expected_user="$FETCHED_TOKEN_USER"
   normalized_configured="$(tr '[:upper:]' '[:lower:]' <<<"$configured_user")"
   normalized_expected="$(tr '[:upper:]' '[:lower:]' <<<"$expected_user")"
   if [[ -n "$configured_user" ]] &&
@@ -2850,7 +2875,7 @@ cmd_token_check() {
     fail "could not derive owner/repo from the repository remote"
     return 1
   fi
-  # A diagnostic must exercise 1Password and GitHub, not the cache.
+  # Always check the configured source and GitHub directly.
   load_verified_token "$RESOLVED_TOKEN_TITLE" "$RESOLVED_GITHUB_USER" bypass ||
     return 1
   pass "token authenticates as the expected GitHub account: $VERIFIED_TOKEN_USER"

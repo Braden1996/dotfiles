@@ -93,5 +93,8 @@ should never be asked.
   gitName = {{ $gitName | quote }}
   defaultEmail = {{ $defaultEmail | quote }}
   defaultGitHubUser = {{ $defaultGitHubUser | quote }}
+{{- if and (eq $machineType "personal") (eq (get . "defaultGitHubApiSource") "gh") }}
+  defaultGitHubApiSource = "gh"
+{{- end }}
   opVault = {{ $opVault | quote }}
   opTokenKeychainService = {{ $opTokenKeychainService | quote }}

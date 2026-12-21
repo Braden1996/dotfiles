@@ -477,6 +477,11 @@ if [[ "${1:-}" == api && "${2:-}" == repos/* ]]; then
 fi
 
 case "${1:-} ${2:-}" in
+"auth token")
+	[[ "$*" == "auth token --hostname github.com --user default-account" ]] || exit 1
+	[[ -z "${GH_TOKEN:-}${GITHUB_TOKEN:-}" && "${GH_HOST:-}" == github.com ]] || exit 1
+	printf '%s' "${FAKE_NAMED_LOGIN-fixture-default-correct}"
+	;;
 "auth status")
 	printf "Token scopes: 'repo', 'admin:ssh_signing_key'\n" >&2
 	;;
@@ -697,6 +702,7 @@ render_helper() {
   gitName = "Dotfiles Test"
   defaultEmail = "default@example.com"
   defaultGitHubUser = "$default_github_user"
+  defaultGitHubApiSource = "${6:-1password}"
   opVault = "$vault"
   opTokenKeychainService = "dotfiles-test-token"
 EOF
@@ -1076,6 +1082,41 @@ test_gh_wrapper_correct_scoped_token() {
 		"gh wrapper must never edit vault items"
 	assert_tokens_not_logged
 	unset raw_token
+}
+
+test_personal_cli_login() {
+	new_case gh-personal-login
+	local helper="$temp_root/login-personal" repo="$FAKE_STATE/repo"
+	render_helper personal ci-personal "Configured Vault" "$helper" default-account gh
+	git init -q "$repo"
+	git -C "$repo" remote add origin git@github.com:default-account/dotfiles.git
+	GH_TOKEN=fixture-scoped-wrong GITHUB_TOKEN=fixture-scoped-wrong \
+		run_helper "$helper" gh --repo "$repo" -- pr create --title test >/dev/null
+	run_helper "$helper" token-check --repo "$repo" >/dev/null
+	assert_eq 2 "$(grep -Fc $'auth\ttoken\t--hostname\tgithub.com\t--user\tdefault-account' "$FAKE_STATE/gh-calls")" \
+		"each request should use the configured login"
+	assert_eq 2 "$(grep -Fc $'api\tuser' "$FAKE_STATE/gh-calls")" "always verify the named account"
+	[[ ! -s "$FAKE_STATE/op-calls" && ! -s "$FAKE_STATE/keychain" ]] ||
+		fail "the explicit CLI route must bypass vault and token cache"
+
+	local rejected
+	for rejected in "" fixture-scoped-wrong; do
+		if FAKE_NAMED_LOGIN="$rejected" run_helper "$helper" gh --repo "$repo" -- pr create >/dev/null 2>&1; then
+			fail "missing or wrong-account named login was accepted"
+		fi
+	done
+	assert_eq 1 "$(grep -Fc $'pr\tcreate' "$FAKE_STATE/gh-calls")" "rejected logins must not run commands"
+	[[ ! -s "$FAKE_STATE/op-calls" ]] || fail "must not fall back to the vault"
+	if run_helper "$helper" gh --identity other -- pr create >/dev/null 2>&1; then
+		fail "a scoped identity must not inherit the personal login"
+	fi
+	assert_contains "$FAKE_STATE/op-calls" "GitHub Machine PAT (ci-personal other)" "scoped route uses its vault"
+	render_helper work ci-work "Target<>Vault" "$helper" default-account gh
+	if run_helper "$helper" gh --repo "$repo" -- pr create >/dev/null 2>&1; then
+		fail "work machines must not use a personal CLI login"
+	fi
+	assert_contains "$FAKE_STATE/op-calls" "GitHub Machine PAT (ci-work)" "work route uses its vault"
+	assert_tokens_not_logged
 }
 
 test_gh_wrapper_resolves_repository_account() {
@@ -1688,6 +1729,7 @@ run_test "gh wrapper rejects empty token" test_gh_wrapper_empty_token
 run_test "gh wrapper rejects missing username" test_gh_wrapper_missing_username
 run_test "gh wrapper rejects wrong token account" test_gh_wrapper_wrong_token_account
 run_test "gh wrapper uses correct scoped token" test_gh_wrapper_correct_scoped_token
+run_test "personal CLI login selection and isolation" test_personal_cli_login
 run_test "gh wrapper resolves repository account" test_gh_wrapper_resolves_repository_account
 run_test "gh wrapper rejects repository route mismatch" test_gh_wrapper_rejects_repository_route_mismatch
 run_test "gh wrapper rejects default token label mismatch" test_gh_wrapper_rejects_default_token_label_mismatch
