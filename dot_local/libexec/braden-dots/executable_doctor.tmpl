@@ -442,77 +442,14 @@ if [[ -n "$project_path" ]]; then
 fi
 
 printf '\nTerminal integration\n'
-ghostty_config="$HOME/.config/ghostty/config"
-ghostty_bin=""
-if command -v ghostty >/dev/null 2>&1; then
-  ghostty_bin="$(command -v ghostty)"
-elif [[ -x /Applications/Ghostty.app/Contents/MacOS/ghostty ]]; then
-  ghostty_bin=/Applications/Ghostty.app/Contents/MacOS/ghostty
-elif [[ -x "$HOME/Applications/Ghostty.app/Contents/MacOS/ghostty" ]]; then
-  ghostty_bin="$HOME/Applications/Ghostty.app/Contents/MacOS/ghostty"
-fi
-
 if [[ "$(uname -s)" == "Darwin" ]]; then
-  if [[ -n "$ghostty_bin" && -r "$ghostty_config" ]]; then
-    if ghostty_validation="$("$ghostty_bin" +validate-config --config-file="$ghostty_config" 2>&1)"; then
-      pass "Ghostty configuration validates"
-    else
-      fail "Ghostty configuration is invalid"
-      printf '%s\n' "$ghostty_validation" | indent
-    fi
-    if grep -Eq '^[[:space:]]*auto-update[[:space:]]*=[[:space:]]*check[[:space:]]*$' "$ghostty_config"; then
-      pass "Ghostty update checks are enabled without background installation"
-    else
-      fail "Ghostty auto-update policy is not set to check"
-    fi
+  check_command rex
+  if [[ -d /Applications/Rex.app || -d "$HOME/Applications/Rex.app" ]]; then
+    pass "Rex is installed"
   else
-    fail "Ghostty binary or managed configuration is missing"
+    fail "Rex.app is missing. Install the rex-app cask."
   fi
 fi
-
-tmux_config="$HOME/.tmux.conf"
-if command -v tmux >/dev/null 2>&1 && [[ -r "$tmux_config" ]]; then
-  pass "tmux is available: $(tmux -V)"
-  if grep -Fq 'set -g default-terminal "tmux-256color"' "$tmux_config"; then
-    pass "tmux advertises tmux-256color"
-  else
-    fail "tmux default-terminal is not tmux-256color"
-  fi
-  if grep -Fq 'xterm-ghostty*:RGB:clipboard' "$tmux_config"; then
-    pass "tmux enables Ghostty RGB and clipboard features"
-  else
-    fail "tmux Ghostty terminal features are missing"
-  fi
-else
-  fail "tmux binary or managed configuration is missing"
-fi
-
-if infocmp tmux-256color >/dev/null 2>&1; then
-  pass "tmux-256color terminfo is available"
-else
-  fail "tmux-256color terminfo is unavailable"
-fi
-
-ghostty_terminfo=""
-if [[ -d /Applications/Ghostty.app/Contents/Resources/terminfo ]]; then
-  ghostty_terminfo=/Applications/Ghostty.app/Contents/Resources/terminfo
-elif [[ -d "$HOME/Applications/Ghostty.app/Contents/Resources/terminfo" ]]; then
-  ghostty_terminfo="$HOME/Applications/Ghostty.app/Contents/Resources/terminfo"
-fi
-if [[ -n "$ghostty_terminfo" ]] && TERMINFO="$ghostty_terminfo" infocmp xterm-ghostty >/dev/null 2>&1; then
-  pass "Ghostty's bundled xterm-ghostty terminfo is readable"
-else
-  warn "xterm-ghostty terminfo was not found outside a Ghostty session"
-fi
-
-printf '\ntmux externals\n'
-for plugin in tpm tmux-sensible tmux; do
-  if [[ -d "$HOME/.tmux/plugins/$plugin" ]]; then
-    pass "tmux plugin is present: $plugin"
-  else
-    fail "tmux plugin is missing: $plugin"
-  fi
-done
 
 printf '\nManual privacy checks\n'
 note "Cursor Privacy Mode is account/UI controlled; verify it in Cursor Settings > Privacy."

@@ -372,7 +372,7 @@ brewfile="$home_dir/.config/homebrew/Brewfile"
 # notice because CI never installs packages. One batched lookup per kind.
 if command -v brew >/dev/null 2>&1; then
 	# Read into arrays the long way: macOS ships bash 3.2, which has no mapfile.
-	# Tap-qualified names (withgraphite/tap/graphite) cannot be resolved unless
+	# Tap-qualified names cannot be resolved unless
 	# that tap is already added, which it is not on a fresh CI runner. They also
 	# state their origin explicitly, so they are not the ambiguity this guard
 	# exists to catch -- skip them rather than fail on an unavailable tap.
@@ -403,12 +403,21 @@ fi
 
 grep -Eq '^cask "1password-cli"$' "$brewfile"
 grep -Eq '^cask "font-atkinson-hyperlegible"$' "$brewfile"
-if [[ "$profile" == personal ]]; then
-	grep -Eq '^cask "1password"$' "$brewfile"
-elif grep -Eq '^cask "1password"$' "$brewfile"; then
-	echo "work profile must not install the 1Password desktop app" >&2
+for cask in 1password rex-app blender claude cursor google-chrome grok-bot linear notion orbstack raycast setapp slack t3-code thebrowsercompany-dia zed; do
+	grep -Eq "^cask \"$cask\"( |$)" "$brewfile"
+done
+if grep -q '^cask "ghostty"' "$brewfile"; then
+	echo "Ghostty must not be installed by default" >&2
 	exit 1
 fi
+for cask in battle-net discord mullvad-vpn signal steam; do
+	if [[ "$profile" == personal ]]; then
+		grep -Fxq "cask \"$cask\"" "$brewfile"
+	elif grep -Fq "cask \"$cask\"" "$brewfile"; then
+		echo "Unexpected personal app on work profile: $cask" >&2
+		exit 1
+	fi
+done
 
 privacy_expected=(
 	"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"
@@ -569,6 +578,10 @@ elif [[ -e "$grok_config" ]]; then
 fi
 
 agent_files=(
+	"$home_dir/AGENTS.md"
+	"$home_dir/.gemini/GEMINI.md"
+	"$home_dir/.config/opencode/AGENTS.md"
+	"$home_dir/.config/zed/AGENTS.md"
 	"$home_dir/.codex/AGENTS.md"
 	"$home_dir/.claude/CLAUDE.md"
 	"$home_dir/.grok/GROK.md"
@@ -576,12 +589,12 @@ agent_files=(
 )
 for agent_file in "${agent_files[@]}"; do
 	[[ -f "$agent_file" ]]
-	grep -Fq "\`github.com\` is intentionally routed to \`$ci_github_user\`" "$agent_file"
+	cmp "$home_dir/AGENTS.md" "$agent_file"
+	grep -Fq 'Keep project tools in the repo' "$agent_file"
+	grep -Fq '1Password' "$agent_file"
 	grep -Fq 'braden-dots identity status --repo . --json' "$agent_file"
-	grep -Fq 'braden-dots identity gh --repo . -- <gh arguments...>' "$agent_file"
-	grep -Fq 'braden-dots identity token-check --repo .' "$agent_file"
-	grep -Fq 'braden-dots source publish -m' "$agent_file"
-	grep -Fq 'nine hours' "$agent_file"
+	grep -Fq 'braden-dots identity gh --repo . -- <args>' "$agent_file"
+	grep -Fq 'creating tokens or authorising SSO' "$agent_file"
 done
 
 zed_settings="$home_dir/.config/zed/settings.json"
@@ -589,6 +602,7 @@ flow_command="$home_dir/.local/libexec/braden-dots/flow-icons"
 external_render="$temp_root/rendered/externals-$profile.toml"
 cm execute-template --file "$repo_root/.chezmoiexternal.toml" >"$external_render"
 if [[ "$(uname -s)" == Darwin ]]; then
+	grep -Fq 'type = "archive"' "$external_render"
 	[[ -x "$flow_command" ]]
 	[[ -x "$home_dir/.local/bin/dotfiles-flow-icons" ]]
 	grep -Fq 'f70290d55d4c4bb934ffc4b0ba0df8949120d2f483978a7a1b7f6c7c6a2d35b7' \
@@ -598,7 +612,6 @@ else
 	[[ ! -e "$home_dir/.local/bin/dotfiles-flow-icons" ]]
 fi
 grep -Fq '"Flow Dim"' "$zed_settings"
-grep -Fq 'type = "archive"' "$external_render"
 if grep -Fq 'type = "git-repo"' "$external_render"; then
 	echo "Flow Icons external must not use a mutable git checkout" >&2
 	exit 1
@@ -636,12 +649,6 @@ if [[ -z "$ghostty_bin" && -x /Applications/Ghostty.app/Contents/MacOS/ghostty ]
 fi
 if [[ -n "$ghostty_bin" && -f "$home_dir/.config/ghostty/config" ]]; then
 	"$ghostty_bin" +validate-config --config-file="$home_dir/.config/ghostty/config"
-fi
-
-if command -v tmux >/dev/null 2>&1 && [[ -f "$home_dir/.tmux.conf" ]]; then
-	tmux_socket="dotfiles-check-$$-$profile"
-	HOME="$home_dir" tmux -L "$tmux_socket" -f "$home_dir/.tmux.conf" new-session -d
-	HOME="$home_dir" tmux -L "$tmux_socket" kill-server
 fi
 
 if command -v nvim >/dev/null 2>&1 && [[ -f "$home_dir/.config/nvim/init.lua" ]]; then

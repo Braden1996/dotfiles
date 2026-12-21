@@ -5,10 +5,12 @@ echo
 echo "Running the dotfiles health check..."
 echo
 
+export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 if command -v braden-dots >/dev/null 2>&1; then
   # The doctor is intentionally advisory during first apply: account-level
   # privacy choices, GPG setup, and application sign-ins may still need input.
   braden-dots doctor || true
+  braden-dots app list || true
 else
   echo "braden-dots is not on PATH yet. Open a new shell and run it manually."
 fi

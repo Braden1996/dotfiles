@@ -1,55 +1,48 @@
-# Homebrew Bundle installs missing dependencies only. Upgrades are explicit via
-# braden-dots update so a normal chezmoi apply remains predictable.
+# Install missing packages on apply. Use braden-dots update for upgrades.
+# Projects supply their own runtimes, build tools and checks.
 
-## Taps
-# Third-party taps are also allowlisted by the package-install hook.
-tap "withgraphite/tap"
-
-## Shell and prompt
-brew "antidote"
-brew "direnv"
-brew "fish"
-brew "starship"
-brew "zsh"
-
-## Core CLI tools
-brew "bat"
+## Setup, Git and 1Password
 brew "chezmoi"
-brew "eza"
-brew "fd"
-brew "fzf"
-brew "hyperfine"
-brew "jq"
-brew "ripgrep"
-brew "yazi"
-brew "zoxide"
-
-## Credentials
-# The CLI is needed on every machine: personal machines use it to create and
-# publish the machine keys, work machines to load them into the ssh-agent.
-# It is distributed as a cask, not a formula.
-cask "1password-cli"
-
-## Development and validation
 brew "gh"
 brew "git"
-brew "git-delta"
-brew "gnupg"
+brew "jq"
 brew "mise"
-brew "shellcheck"
-brew "shfmt"
-brew "taplo"
-brew "tmux"
-brew "withgraphite/tap/graphite"
+cask "1password-cli"
 
-## Desktop tools
+## Fish, prompt, history and code search
+brew "fish"
+brew "fzf"
+brew "ripgrep"
+brew "starship"
+
+## Both Mac profiles
+# The desktop app is available at work, but work credentials still use
+# the vault-scoped service account. Never link a personal vault on a work Mac.
+cask "1password"
+cask "blender"
+cask "claude"
+# Homebrew now resolves the old cursor token to Grok Build (CLI: cursor).
 cask "cursor"
 cask "font-atkinson-hyperlegible"
 cask "font-fira-code-nerd-font"
-cask "ghostty"
-{{ if ne (or (get . "machineType") "personal") "work" }}
-# Only personal machines run the desktop app. Work machines reach 1Password
-# through a service account and the CLI alone, which is what keeps their access
-# revocable from here.
-cask "1password"
+cask "google-chrome"
+# Leave existing vendor-installed copies under their original updater.
+cask "grok-bot" unless File.directory?("/Applications/Grok Bot.app") && !File.directory?("#{ENV.fetch('HOMEBREW_PREFIX', '/opt/homebrew')}/Caskroom/grok-bot")
+cask "linear"
+cask "notion"
+cask "orbstack"
+cask "raycast" unless File.directory?("/Applications/Raycast.app") && !File.directory?("#{ENV.fetch('HOMEBREW_PREFIX', '/opt/homebrew')}/Caskroom/raycast")
+cask "rex-app"
+cask "setapp"
+cask "slack"
+cask "t3-code"
+cask "thebrowsercompany-dia"
+cask "zed"
+{{ if eq .machineType "personal" }}
+## Personal Macs
+cask "battle-net"
+cask "discord"
+cask "mullvad-vpn"
+cask "signal"
+cask "steam"
 {{- end }}

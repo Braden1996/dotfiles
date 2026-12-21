@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# Exercise first-run PATH and account-gated installs without touching real tools.
+set -euo pipefail
+repo=$(cd "$(dirname "$0")/.." && pwd)
+cd "$repo"
+root=$(mktemp -d)
+trap 'rm -rf "$root"' EXIT
+mkdir -p "$root/home/.config/cursor" "$root/bin"
+export TEST_LOG="$root/log"
+export HOME="$root/home"
+cm=${CHEZMOI_BIN:-$(command -v chezmoi)}
+render() {
+	"$cm" execute-template --config "$root/config.toml" --destination "$HOME" \
+		--source "$repo" --no-tty --file "$1" |
+		sed -e 's|/opt/homebrew/bin:/usr/local/bin|'"$root"'/bin|g' \
+			-e 's|/Applications/|/fixture-no-apps/|g' >"$root/$2"
+}
+cat >"$root/bin/uname" <<'SH'
+#!/bin/bash
+echo Darwin
+SH
+cat >"$root/bin/mas" <<'SH'
+#!/bin/bash
+echo "$*" >> "$TEST_LOG"
+SH
+chmod +x "$root/bin/"*
+for profile in personal work; do
+	printf '[data]\nmachineType = "%s"\ndockTestModel = "fixture"\ndisplayManagerModel = "fixture"\n' "$profile" >"$root/config.toml"
+	render dot_config/homebrew/Brewfile.tmpl packages
+	[[ $(sed -nE 's/^brew "([^"]+)".*/\1/p' "$root/packages" | sort | paste -sd, -) == chezmoi,fish,fzf,gh,git,jq,mise,ripgrep,starship ]]
+	! grep -q '^tap ' "$root/packages" || exit 1
+	render dot_local/libexec/braden-dots/executable_apps.tmpl companion
+	: >"$TEST_LOG"
+	PATH=/usr/bin:/bin bash "$root/companion" list >"$root/list"
+	[[ ! -s "$TEST_LOG" ]]
+	grep -q 'CleanShot X' "$root/list"
+	PATH=/usr/bin:/bin bash "$root/companion" store >/dev/null
+	grep -q '640199958 497799835' "$TEST_LOG"
+	if [[ "$profile" == personal ]]; then
+		grep -q '6452471855 1504940162 6445813049' "$TEST_LOG"
+		grep -q 'Warcraft III' "$root/list"
+	else
+		grep -Fxq 'install 640199958 497799835' "$TEST_LOG"
+		if grep -Eq 'Battle.net|Fizzwick|RocketSim|Spark Desktop|BrightIntosh' "$root/list"; then exit 1; fi
+	fi
+done
+if [[ "$(uname -s)" == Darwin ]]; then
+	render run_onchange_after_10-install-mise-tools.sh.tmpl runtimes
+	render run_onchange_after_20-install-cursor-extensions.sh.tmpl extensions
+	printf 'already.present\nnew.extension\nother.extension\n' >"$HOME/.config/cursor/extensions.txt"
+	for hook in runtimes extensions; do
+		if PATH=/usr/bin:/bin bash "$root/$hook" >/dev/null 2>&1; then
+			echo "$hook silently succeeded without its required tool" >&2
+			exit 1
+		fi
+	done
+	cat >"$root/bin/cursor" <<'SH'
+#!/bin/bash
+if [[ $1 == --list-extensions ]]; then
+  echo ALREADY.PRESENT
+else
+  echo "$*" >> "$TEST_LOG"
+  cat > /dev/null
+fi
+SH
+	cp "$root/bin/mas" "$root/bin/mise"
+	chmod +x "$root/bin/"*
+	: >"$TEST_LOG"
+	PATH=/usr/bin:/bin bash "$root/runtimes"
+	PATH=/usr/bin:/bin bash "$root/extensions"
+	grep -q '^install --yes --locked' "$TEST_LOG"
+	grep -Fxq -- '--install-extension new.extension' "$TEST_LOG"
+	grep -Fxq -- '--install-extension other.extension' "$TEST_LOG"
+	[[ $(grep -c '^--install-extension' "$TEST_LOG") == 2 ]]
+fi
+echo "Mac setup tests passed."

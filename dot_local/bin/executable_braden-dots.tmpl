@@ -23,6 +23,7 @@ Specialist namespaces:
   identity <command>           Manage GitHub identities and agent keys
   secret <command>             Manage registered application secrets
   dock status [--json]         Inspect CalDigit TS3 Plus and USB enumeration
+  app list | store             Check app setup or install acquired App Store apps
   app flow-icons [--public]    Install or refresh Flow Icons
 
 Run `braden-dots <namespace> --help` for specialist commands.
@@ -66,8 +67,9 @@ main() {
 		[[ $# -gt 0 ]] && shift
 		case "$app" in
 		flow-icons) run_module flow-icons "$@" ;;
+		list | store) run_module apps "$app" "$@" ;;
 		-h | --help | help | "")
-			printf 'Usage: braden-dots app flow-icons [--public]\n'
+			printf 'Usage: braden-dots app list | store | flow-icons [--public]\n'
 			;;
 		*)
 			printf '[xx] unknown braden-dots app: %s\n' "$app" >&2

@@ -639,9 +639,8 @@ test_doctor_managed_status_failures() {
 	new_fixture doctor-managed-status
 	local doctor_home="$temp_root/doctor-home" doctor_fake="$temp_root/doctor-fake"
 	local output="$FIXTURE_ROOT/doctor-output"
-	mkdir -p "$doctor_fake" "$doctor_home/.config/cursor" "$doctor_home/.tmux/plugins/"{tpm,tmux-sensible,tmux}
+	mkdir -p "$doctor_fake" "$doctor_home/.config/cursor"
 	printf 'disable_checkpoint_signature = true\n' >"$doctor_home/.terraformrc"
-	printf 'set -g default-terminal "tmux-256color"\nxterm-ghostty*:RGB:clipboard\n' >"$doctor_home/.tmux.conf"
 	: >"$doctor_home/.config/cursor/extensions.txt"
 	mkdir -p "$doctor_home/.config/mise"
 	: >"$doctor_home/.config/mise/mise.lock"
@@ -659,11 +658,6 @@ FAKE_UNAME
 #!/bin/bash
 exit 1
 FAKE_AGENT
-	cat >"$doctor_fake/tmux" <<'FAKE_TMUX'
-#!/bin/bash
-printf 'tmux fixture\n'
-FAKE_TMUX
-	printf '#!/bin/bash\nexit 0\n' >"$doctor_fake/infocmp"
 	chmod +x "$doctor_fake"/*
 	local -a doctor_env=(HOME="$doctor_home" PATH="$doctor_fake:/usr/bin:/bin"
 		FAKE_STATE="$fake_state" BRADEN_DOTS_SOURCE="$FIXTURE_LOCAL")

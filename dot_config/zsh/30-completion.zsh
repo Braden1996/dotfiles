@@ -14,7 +14,7 @@ zstyle ':completion:*' cache-path ~/.cache/zsh/completions
 zstyle ':plugin:ez-compinit' 'compstyle' 'ohmy'
 
 # FZF-tab preview for cd
-zstyle ':fzf-tab:complete:cd:*' fzf-preview 'eza -Gax --icons=always --group-directories-first --git'
+zstyle ':fzf-tab:complete:cd:*' fzf-preview 'ls -la'
 
 # Directory bookmarks (usage: cd ~dl, cd ~cfg)
 hash -d dl=~/Downloads

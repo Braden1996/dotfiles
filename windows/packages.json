@@ -1,0 +1,32 @@
+{
+  "base": [
+    "Git.Git",
+    "AgileBits.1Password",
+    "AgileBits.1Password.CLI",
+    "Google.Chrome"
+  ],
+  "development": [
+    "GitHub.cli",
+    "Anthropic.Claude",
+    "Anysphere.Cursor",
+    "BlenderFoundation.Blender",
+    "LinearOrbit.Linear",
+    "Notion.Notion",
+    "SlackTechnologies.Slack",
+    "T3Tools.T3Code",
+    "ZedIndustries.Zed"
+  ],
+  "personal": [
+    "Discord.Discord",
+    "MullvadVPN.MullvadVPN",
+    "OpenWhisperSystems.Signal",
+    "Readdle.Spark",
+    "Valve.Steam",
+    "Blizzard.BattleNet"
+  ],
+  "profiles": {
+    "gaming": ["base", "personal"],
+    "work": ["base", "development"],
+    "personal": ["base", "development", "personal"]
+  }
+}

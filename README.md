@@ -1,138 +1,105 @@
-# Dotfiles
+# Set up a computer
 
-My macOS workstation setup, managed with
-[chezmoi](https://www.chezmoi.io/). `braden-dots` is the stable control plane
-after the first apply; the raw Chezmoi command remains the bootstrap path.
+[Personal or work Mac](#mac) · [Windows PC](#windows) · [Everyday commands](#everyday-commands)
 
-Private GitHub keys and application secrets live in 1Password. This repository
-contains configuration and non-secret coordinates, never secret values.
+## Mac
 
-## Software
+Use Terminal on an Apple silicon Mac with macOS 15 or later. On a work Mac, finish company enrolment, check the software list and [prepare the work keys](#prepare-a-work-mac) first.
+
+**1. Install Apple’s tools.** Run `xcode-select --install` and wait for it to finish. Continue if they’re already installed.
+
+**2. Install the dotfiles.** Have your Git name, email, GitHub login and 1Password vault name or ID ready. Give the Mac a unique name such as `personal-mac-01`.
+
+```sh
+sh -c "$(curl -fsLS https://get.chezmoi.io)" -- init --apply \
+  https://github.com/Braden1996/dotfiles.git
+```
+
+Choose `personal` or `work`. Personal Macs disable idle sleep on battery and mains. At work, enter your work email, the machine name and vault from preparation, and keep the default Keychain service name.
+
+**3. Open a new Terminal window.** Follow just your profile.
+
+- **Personal** — Unlock 1Password and enable **Settings → Developer → Integrate with 1Password CLI**. Use a writable vault. Run the commands below with the GitHub login from step 2.
+- **Work** — Run `braden-dots identity store-token`. Paste the read-only token at the hidden prompt. Skip the personal login commands. The 1Password app is installed, but dotfiles use the work token in Keychain.
+
+```sh
+op whoami
+gh auth login --hostname github.com --web --git-protocol ssh --skip-ssh-key \
+  --scopes write:public_key,admin:ssh_signing_key
+```
+
+**4. Finish both profiles.** Check that GitHub reports the right login.
+
+```sh
+braden-dots init
+braden-dots identity test
+braden-dots app list
+```
+
+Sign in to the stores shown in the list. Install the named apps through Setapp or Battle.net. For App Store purchases, sign in and run `brew install mas`, then `braden-dots app store`. Run `braden-dots app list` again to check what’s left. [App details](docs/apps.md)
+
+## Prepare a work Mac
+
+On a trusted personal Mac, make a dedicated work vault and a [read-only service account](https://developer.1password.com/docs/service-accounts/get-started/) with access only to that vault. Save its token securely. Replace the example values below. If the work GitHub login is new to this Mac, sign in with the GitHub command above first.
+
+```sh
+machine='work-mac-01'
+vault='replace-with-work-vault-id'
+login='replace-with-work-github-login'
+gh auth switch -h github.com -u "$login" &&
+  braden-dots identity provision "$machine" --vault "$vault" --github-user "$login"
+```
+
+Switch back to your usual GitHub account. On the work Mac, [start at step 1](#mac).
+
+## Windows
+
+Use PowerShell and [App Installer](https://learn.microsoft.com/windows/package-manager/winget/). If Git is missing, run `winget install --id Git.Git --exact --source winget`, then reopen PowerShell.
+
+```powershell
+git clone https://github.com/Braden1996/dotfiles.git "$HOME\dotfiles"
+cd "$HOME\dotfiles"
+.\windows\braden-dots.ps1 plan -Machine gaming
+.\windows\braden-dots.ps1 init -Machine gaming
+```
+
+Choose `gaming` for the PC, `personal` for a development PC with games, or `work` for development without games. Use the same name on both lines. Read the plan before running init. [Windows packages and troubleshooting](docs/apps.md#windows)
+
+Sign in to the intended 1Password account and turn on CLI integration. Open a new PowerShell window, go to `$HOME\dotfiles` and run `.\windows\braden-dots.ps1 doctor`. Choose your games and library locations in Battle.net and Steam.
+
+## Everyday commands
+
+| Task | Mac | Windows, from the repo |
+| --- | --- | --- |
+| See status | `braden-dots status` | `.\windows\braden-dots.ps1 status` |
+| Apply local changes | `braden-dots apply` | `.\windows\braden-dots.ps1 apply` |
+| Get the latest setup | `braden-dots sync` | `.\windows\braden-dots.ps1 sync` |
+| Check for problems | `braden-dots doctor` | `.\windows\braden-dots.ps1 doctor` |
+
+On Mac, preview upgrades with `braden-dots update --check`. Run `braden-dots update` to install them. If you have local edits, sync applies your local copy. Check `braden-dots source diff` before publishing.
+
+## Project tools
+
+Use the repo's lockfiles and setup commands. For a trusted mise project, run `mise install` from its root. Keep JavaScript tools in the workspace and Python packages in a local virtual environment. Node 22 is the Mac fallback for shell and editor helpers.
+
+Edit [shared agent instructions](.chezmoitemplates/agent-guidance.md.tmpl) once. Setup copies them to the home folder and supported coding tools. Each repo can add its own instructions.
+
+<details>
+<summary>Homebrew and mise defaults</summary>
 
 <!-- generated:software -->
 <!-- Do not edit by hand: run `mise run docs`. -->
 | Scope | Installed |
 | --- | --- |
-| Homebrew formulae · both | `antidote`, `bat`, `chezmoi`, `direnv`, `eza`, `fd`, `fish`, `fzf`, `gh`, `git`, `git-delta`, `gnupg`, `hyperfine`, `jq`, `mise`, `ripgrep`, `shellcheck`, `shfmt`, `starship`, `taplo`, `tmux`, `withgraphite/tap/graphite`, `yazi`, `zoxide`, `zsh` |
-| Homebrew casks · both | `1password-cli`, `cursor`, `font-atkinson-hyperlegible`, `font-fira-code-nerd-font`, `ghostty` |
-| Homebrew · personal only | `1password` |
+| Homebrew formulae · both | `chezmoi`, `fish`, `fzf`, `gh`, `git`, `jq`, `mise`, `ripgrep`, `starship` |
+| Homebrew casks · both | `1password`, `1password-cli`, `blender`, `claude`, `cursor`, `font-atkinson-hyperlegible`, `font-fira-code-nerd-font`, `google-chrome`, `grok-bot`, `linear`, `notion`, `orbstack`, `raycast`, `rex-app`, `setapp`, `slack`, `t3-code`, `thebrowsercompany-dia`, `zed` |
+| Homebrew · personal only | `battle-net`, `discord`, `mullvad-vpn`, `signal`, `steam` |
 | Homebrew · work only | — |
-| mise runtimes · both | `biome 2`, `node 22`, `python 3.13`, `rust stable`, `terraform 1.15` |
+| mise runtimes · both | `node 22` |
 
-Extensions/plugins: [Cursor](dot_config/cursor/extensions.txt) 19 · [Zsh](dot_zsh_plugins.txt) 10 · [Neovim](dot_config/nvim/lazy-lock.json) 46 · tmux 3
+Extensions/plugins: [Cursor](dot_config/cursor/extensions.txt) 19 · [Zsh](dot_zsh_plugins.txt) 10 · [Neovim](dot_config/nvim/lazy-lock.json) 46
 <!-- /generated:software -->
 
-Configured if already installed: Neovim/AstroNvim, Zed, OrbStack, Antigravity,
-Bun, Android SDK and Safe Chain. Flow Icons is configured for both profiles;
-Kimi/Grok runtimes are personal-only. Kimi, Grok, Zed and Neovim are not
-installed here.
+</details>
 
-- `personal` adds the 1Password app, personal macOS settings and personal tools.
-- `work` keeps the shared development stack and excludes Kimi/Grok runtime
-  configuration while retaining the shared agent guidance. Existing
-  third-party installs are not removed.
-
-## New personal Mac
-
-1. Install Apple’s command-line tools: `xcode-select --install`.
-2. Bootstrap over HTTPS and choose `personal`:
-
-   ```sh
-   sh -c "$(curl -fsLS get.chezmoi.io)" -- init --apply \
-     https://github.com/Braden1996/dotfiles.git
-   ```
-
-3. Enable **1Password → Settings → Developer → Integrate with 1Password CLI**,
-   then run `op signin` and `gh auth login`.
-4. Finish onboarding: `braden-dots init`.
-
-## New work Mac
-
-1. On a trusted personal Mac, provision the intended account into the
-   work-readable vault. Ensure the same vault contains a `Flow Icons License`
-   item with a concealed `license key` field:
-
-   ```sh
-   gh auth switch -h github.com -u <github-login>
-   braden-dots identity provision <machine> \
-     --vault '<work-vault-id>' \
-     --github-user <github-login>
-   ```
-
-2. Install Apple’s command-line tools, run the bootstrap command above and
-   choose `work`. Enter the same `<machine>` name used in step 1.
-3. Store the read-only 1Password service-account token:
-   `braden-dots identity store-token`.
-4. Finish onboarding: `braden-dots init`.
-
-For an additional GitHub account on a work Mac, see
-[GitHub credentials](docs/credentials.md).
-
-## Everyday workflow
-
-```sh
-braden-dots status
-braden-dots sync
-braden-dots update --check
-```
-
-Dirty Chezmoi source is normal: `sync` fetches for awareness, applies the local
-source as-is, and never stages, stashes, commits, or rewrites it.
-
-To save dotfiles work:
-
-```sh
-braden-dots source diff
-braden-dots source publish -m "Describe the dotfiles change"
-```
-
-If a rebase stops, resolve the listed files semantically and then continue, or
-abort to restore the pre-rebase commit:
-
-```sh
-braden-dots source conflicts
-braden-dots source continue
-# or
-braden-dots source abort
-```
-
-After a successful continuation, rerun `braden-dots source publish`.
-
-## Commands
-
-| Task | Command |
-| --- | --- |
-| Finish onboarding | `braden-dots init` |
-| Apply local source | `braden-dots apply` |
-| Fetch safely and apply | `braden-dots sync` |
-| Commit, reconcile, check, push | `braden-dots source publish -m "…"` |
-| Check / apply updates | `braden-dots update --check` · `braden-dots update` |
-| Summarize machine state | `braden-dots status` |
-| Diagnose workstation/project | `braden-dots doctor [--project PATH]` |
-| Inspect CalDigit dock/USB enumeration | `braden-dots dock status [--json]` |
-
-## Credential model
-
-- Chezmoi owns configuration and the source used to generate managed targets.
-- 1Password owns secrets and private keys; Chezmoi never fetches them while
-  rendering.
-- Public keys, trust data, and Git/SSH identity files are generated local
-  projections. Private SSH keys are streamed only into the OS agent.
-- Personal Macs authenticate `op` through the desktop app.
-- Work Macs use a vault-scoped service account; loaded keys expire after nine
-  hours.
-- Keys are unique per machine and account, so one machine can be retired
-  without rotating every other machine.
-- Put only work-approved secrets, such as Flow Icons, in a work-readable vault.
-
-Details: [GitHub credentials](docs/credentials.md) ·
-[application secrets](docs/secrets.md).
-
-The personal base M5 also has a native [external display manager](docs/displays.md)
-for the Studio Display XDR and ASUS PG27UCWM. Installation is limited to
-`Mac17,2`; work machines and other models do not run it.
-
-The personal `Mac17,2` and work `Mac17,8` profiles include on-demand
-[CalDigit TS3 Plus diagnostics](docs/dock.md), gated by the detected system model.
-The command reports dock and USB enumeration without changing hardware; it does
-not establish that attached peripherals work or repair intermittent connectivity.
+[Apps and changes](docs/apps.md) · [GitHub keys](docs/credentials.md) · [App secrets](docs/secrets.md) · [Displays](docs/displays.md) · [Dock](docs/dock.md)

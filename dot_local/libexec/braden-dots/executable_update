@@ -204,17 +204,11 @@ if [[ "$(uname -s)" == Darwin ]] &&
 	export HOMEBREW_NO_ANALYTICS=1
 	export HOMEBREW_REQUIRE_TAP_TRUST=1
 
-	while IFS= read -r tap_name; do
-		case "$tap_name" in
-		withgraphite/tap) ;;
-		*)
-			printf 'Refusing unreviewed Homebrew tap: %s\n' "$tap_name" >&2
-			exit 1
-			;;
-		esac
-	done < <(sed -nE 's/^[[:space:]]*tap[[:space:]]+"([^"]+)".*/\1/p' "$BREWFILE")
+	if grep -Eq '^[[:space:]]*tap[[:space:]]' "$BREWFILE"; then
+		echo "Review third-party taps before enabling them in the Brewfile." >&2
+		exit 1
+	fi
 
-	brew trust --tap withgraphite/tap
 	printf 'Updating Homebrew metadata and managed dependencies...\n'
 	brew update
 	brew bundle install --file="$BREWFILE"

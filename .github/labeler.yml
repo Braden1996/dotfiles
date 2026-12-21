@@ -38,11 +38,6 @@ ci:
           - 'mise.lock'
           - 'scripts/**'
 
-tmux:
-  - changed-files:
-      - any-glob-to-any-file:
-          - 'dot_tmux.conf'
-
 chezmoi:
   - changed-files:
       - any-glob-to-any-file:

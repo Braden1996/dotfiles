@@ -10,7 +10,8 @@ written to a key file.
 - Local disk: public keys, `allowed_signers`, SSH host aliases and generated
   Git identity routing.
 - Personal Mac: `op` authenticates through the 1Password desktop app.
-- Work Mac: `op` uses a vault-scoped service account token kept in the login
+- Work Mac: the desktop app is available for work use. Dotfiles still run
+  `op` with a vault-scoped service account token kept in the login
   Keychain. Loaded keys expire from the agent after nine hours.
 
 The configured `opVault` is a trust boundary. Personal and work machines should

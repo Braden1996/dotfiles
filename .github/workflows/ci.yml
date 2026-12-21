@@ -35,7 +35,7 @@ jobs:
       - name: Install platform validators
         run: |
           sudo apt-get update
-          sudo apt-get install --no-install-recommends --yes fish neovim tmux zsh
+          sudo apt-get install --no-install-recommends --yes fish neovim zsh
 
       - name: Install validation toolchain
         uses: jdx/mise-action@9e7f7633ff6f6d6048a9418a68d48f288f50eb14 # v4.2.3
@@ -99,10 +99,9 @@ jobs:
 
       - name: Install validation dependencies
         run: |
-          brew install --formula tmux
-          brew install --cask ghostty
-          command -v tmux
-          test -x /Applications/Ghostty.app/Contents/MacOS/ghostty
+          brew install --cask rex-app
+          test -d /Applications/Rex.app
+          command -v rex
 
       - name: Install mise
         uses: jdx/mise-action@9e7f7633ff6f6d6048a9418a68d48f288f50eb14 # v4.2.3
@@ -116,6 +115,9 @@ jobs:
       - name: Validate rendered terminal configuration
         run: CHEZMOI_BIN="$(mise where chezmoi@2.71.0)/chezmoi" scripts/validate-chezmoi personal
 
+      - name: Test first-run hooks and profile-specific app lists
+        run: CHEZMOI_BIN="$(mise where chezmoi@2.71.0)/chezmoi" scripts/test-mac-setup
+
       - name: Test native display and dock helpers without hardware access
         run: |
           scripts/test-braden-displays-engine
@@ -123,3 +125,14 @@ jobs:
 
       - name: Assert validation did not modify tracked files
         run: git diff --exit-code
+
+  windows:
+    name: Windows profiles and repeat runs
+    runs-on: windows-2025
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Exercise Windows setup with a fake WinGet
+        shell: powershell
+        run: ./scripts/test-windows.ps1

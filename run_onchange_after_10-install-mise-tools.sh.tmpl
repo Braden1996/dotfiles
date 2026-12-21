@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# Hooks run in separate, non-login shells on the first application.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
 # mise config source hash: {{ include "dot_config/mise/config.toml" | sha256sum }}
 # mise lock source hash: {{ include "dot_config/mise/mise.lock" | sha256sum }}
 
@@ -10,8 +13,8 @@ if [[ "{{ .chezmoi.os }}" != "darwin" ]]; then
 fi
 
 if ! command -v mise >/dev/null 2>&1; then
-  echo "mise is unavailable; skipping managed tool installation."
-  exit 0
+  echo "mise is missing. Check Homebrew, then run chezmoi apply again." >&2
+  exit 1
 fi
 
 mise trust --yes {{ printf "%s/.config/mise/config.toml" .chezmoi.homeDir | quote }} >/dev/null

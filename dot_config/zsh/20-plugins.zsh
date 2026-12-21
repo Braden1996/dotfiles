@@ -22,7 +22,7 @@ zstyle ':zephyr:plugin:completion' immediate yes
 
 # Magic enter configuration (must be before magic-enter plugin loads)
 MAGIC_ENTER_GIT_COMMAND="git status -u ."
-MAGIC_ENTER_OTHER_COMMAND="eza -Gax --icons=always --group-directories-first --git"
+MAGIC_ENTER_OTHER_COMMAND="ls -la"
 
 # Autosuggestions performance settings
 ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=20
@@ -45,9 +45,13 @@ fi
 if [[ -n "$antidote_script" ]]; then
   source "$antidote_script"
 else
-  print -P "%F{red}[zshrc] antidote not found (cache: $ANTIDOTE_HOME)%f" >&2
-  print -P "%F{yellow}  Install: brew install antidote%f" >&2
-  return 1
+  # The system Zsh works without the optional plugin manager.
+  autoload -Uz compinit
+  compinit
+  if (( $+commands[starship] )); then
+    eval "$(starship init zsh)"
+  fi
+  return 0
 fi
 unset antidote_script
 

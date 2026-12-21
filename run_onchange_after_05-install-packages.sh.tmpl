@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# Hooks run in separate, non-login shells on the first application.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
 # Hash the rendered Brewfile, not the template: the package set now differs by
 # profile, and hashing the source would miss a machine changing profile.
 # Brewfile hash: {{ includeTemplate "dot_config/homebrew/Brewfile.tmpl" . | sha256sum }}
@@ -36,16 +39,10 @@ fi
 
 # Homebrew taps execute third-party Ruby. Fail closed if a future Brewfile adds
 # a tap without an explicit review here.
-while IFS= read -r tap_name; do
-  case "$tap_name" in
-    withgraphite/tap) ;;
-    *)
-      echo "Refusing unreviewed Homebrew tap: $tap_name" >&2
-      echo "Add it to this hook's trusted-tap allowlist after reviewing it." >&2
-      exit 1
-      ;;
-  esac
-done < <(sed -nE 's/^[[:space:]]*tap[[:space:]]+"([^"]+)".*/\1/p' "$BREWFILE")
+if grep -Eq '^[[:space:]]*tap[[:space:]]' "$BREWFILE"; then
+  echo "Review third-party taps before enabling them in the Brewfile." >&2
+  exit 1
+fi
 
 "$BREW_BIN" analytics off >/dev/null
 
@@ -63,7 +60,6 @@ if command -v yarn >/dev/null 2>&1 && [[ "$(yarn --version)" =~ ^[2-9][0-9]*\. ]
   yarn config set --home enableTelemetry 0
 fi
 
-"$BREW_BIN" trust --tap withgraphite/tap
 if "$BREW_BIN" bundle check --file="$BREWFILE" --no-upgrade >/dev/null 2>&1; then
   echo "Homebrew dependencies are already present."
   exit 0

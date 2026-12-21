@@ -1,6 +1,9 @@
 #!/bin/bash
 set -euo pipefail
 
+# Hooks run in separate, non-login shells on the first application.
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+
 # Cursor extension manifest hash: {{ include "dot_config/cursor/extensions.txt" | sha256sum }}
 
 if [[ "{{ .chezmoi.os }}" != "darwin" ]]; then
@@ -9,16 +12,26 @@ if [[ "{{ .chezmoi.os }}" != "darwin" ]]; then
 fi
 
 MANIFEST="{{ .chezmoi.homeDir }}/.config/cursor/extensions.txt"
-if ! command -v cursor >/dev/null 2>&1; then
-  echo "Cursor CLI is unavailable; skipping extension installation."
-  exit 0
+cursor_bin="$(command -v cursor || true)"
+if [[ -z "$cursor_bin" ]]; then
+  for app in "Cursor" "Grok Build"; do
+    candidate="/Applications/$app.app/Contents/Resources/app/bin/code"
+    if [[ -x "$candidate" ]]; then
+      cursor_bin="$candidate"
+      break
+    fi
+  done
+fi
+if [[ -z "$cursor_bin" ]]; then
+  echo "Cursor CLI is missing. Check the editor installation and rerun chezmoi apply." >&2
+  exit 1
 fi
 if [[ ! -r "$MANIFEST" ]]; then
   echo "Cursor extension manifest is missing: $MANIFEST" >&2
   exit 1
 fi
 
-installed="$(cursor --list-extensions 2>/dev/null | tr '[:upper:]' '[:lower:]')"
+installed="$("$cursor_bin" --list-extensions | tr '[:upper:]' '[:lower:]')"
 installed_count=0
 
 while IFS= read -r extension || [[ -n "$extension" ]]; do
@@ -31,7 +44,7 @@ while IFS= read -r extension || [[ -n "$extension" ]]; do
   fi
 
   echo "Installing Cursor extension: $extension"
-  cursor --install-extension "$extension"
+  "$cursor_bin" --install-extension "$extension" </dev/null
   installed="${installed}${installed:+$'\n'}${extension}"
   installed_count=$((installed_count + 1))
 done < "$MANIFEST"

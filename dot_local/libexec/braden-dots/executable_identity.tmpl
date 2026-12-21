@@ -13,7 +13,7 @@ set -uo pipefail
 #
 #   desktop         The 1Password app authenticates the CLI. Keys are streamed
 #                   into the OS ssh-agent until logout.
-#   service-account The app is not installed. Keys are read from the shared
+#   service-account The app is independent. Keys are read from the work
 #                   vault on demand and added to the OS ssh-agent with a
 #                   lifetime, so a revoked service account takes effect at the
 #                   next load instead of leaving a usable key behind.

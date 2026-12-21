@@ -60,7 +60,7 @@ export FZF_DEFAULT_OPTS="
 "
 
 export FZF_CTRL_R_OPTS="
-  --preview 'echo {} | sed \"s/^[[:space:]]*[0-9]*[[:space:]]*//\" | bat --color=always --language=zsh --style=plain --theme=\"Catppuccin Macchiato\"'
+  --preview 'echo {} | sed \"s/^[[:space:]]*[0-9]*[[:space:]]*//\"'
   --preview-window=right:60%:wrap:border-left
 "
 

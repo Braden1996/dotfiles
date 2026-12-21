@@ -1,0 +1,30 @@
+# App setup
+
+## Mac
+
+The [Brewfile template](../dot_config/homebrew/Brewfile.tmpl) contains the shared list followed by personal additions. Homebrew Bundle installs missing packages when the list changes. Ordinary setup skips upgrades and never runs cleanup. Removing a line leaves installed software in place.
+
+- **Terminal** — Open Rex and try a new shell, split and Git command. Existing terminal preferences stay on this Mac. Setup skips tmux and its plugins.
+- **Editor** — Homebrew now resolves [Cursor to Grok Build](https://formulae.brew.sh/cask/grok-build-app). It still ships the cursor command. Confirm that this editor is approved for work. Check extension and settings paths after migration. Grok Bot is a separate app.
+- **Existing apps** — Vendor copies of Raycast and Grok Bot keep their own updater. If another cask conflicts with an existing app, inspect the existing copy before retrying. Avoid forced adoption or removal.
+- **App Store** — Apple Developer and Xcode go on both profiles. Personal adds BrightIntosh, RocketSim and Spark Desktop. The optional [mas](https://github.com/mas-cli/mas) command only installs missing, previously acquired apps. If one is new, get it from the App Store first.
+- **Setapp** — On both profiles, open Setapp and install CleanMyMac, CleanShot X, iStat Menus, Sip and TablePlus. You need an active subscription.
+- **Games** — On personal Macs, install Warcraft III and World of Warcraft from Battle.net. Install Fizzwick’s Compass from your trusted original source. Its installer is not automated.
+
+Run `braden-dots app list` for missing companion apps and `braden-dots doctor` for the Homebrew and shell checks. If a tool is missing on the first run, fix the reported issue and rerun `chezmoi apply`. If you removed a managed cask later, reinstall it explicitly with `brew install --cask NAME`.
+
+To add a Mac app, run `chezmoi cd`, edit the template, run `mise run docs` and review `braden-dots source diff`. Use `braden-dots apply` to try it locally. Publish only the intended edits with `braden-dots source publish -m "Describe the change"`. For a stopped rebase, inspect `braden-dots source conflicts`, resolve the files, then use `braden-dots source continue` or `braden-dots source abort`.
+
+## Windows
+
+The [PowerShell script](../windows/braden-dots.ps1) reads [the package groups](../windows/packages.json) directly. Run it from a native PowerShell session. It does not run Mac shell scripts, change sleep settings or require WSL.
+
+- `plan` prints exact WinGet IDs. It works before you pick a profile.
+- `init -Machine gaming` installs missing packages and saves the choice under the current user’s LocalAppData. Substitute `work` or `personal` to change profiles. This never removes existing apps.
+- `apply` checks installed packages first. WinGet handles installer and agreement prompts. A failed query stops setup. A failed install is reported by name so you can fix it and rerun the command.
+- `status` lists missing packages. `doctor` also checks 1Password CLI access. Use Windows Hello and the intended desktop account. Do not transfer a Mac service token or private SSH keys.
+- `sync` requires a clean checkout and only fast-forwards. Use `git status` to check local edits.
+
+Development profiles seed Git’s global ignore file when absent. Existing files are kept. Configure work Git identity and signing according to your employer’s policy. Mac Keychain and SSH helpers are Mac-specific. The [Windows Rex client](https://www.superlogical.com/rex/docs/installation) is still in alpha, so use your existing Windows terminal.
+
+If PowerShell policy blocks a script, use your organisation’s approved script signing or execution process. If WinGet is missing or out of date, update App Installer. Check specific entries with `winget show --source winget --exact --id PACKAGE.ID`.

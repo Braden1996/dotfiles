@@ -1,4 +1,4 @@
-# Global runtime defaults for shells and editors.
+# Node supports Flow Icons and shell helpers outside a project.
 
 [settings]
 idiomatic_version_file_enable_tools = ["node", "python", "ruby", "npm"]
@@ -6,8 +6,4 @@ lockfile = true
 use_versions_host_track = false
 
 [tools]
-biome = "2"
 node = "22"
-python = "3.13"
-rust = "stable"
-terraform = "1.15"

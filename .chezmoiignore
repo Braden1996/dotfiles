@@ -6,6 +6,7 @@ assets/**
 .mise.toml
 mise.lock
 scripts/**
+windows/**
 
 {{ if eq .machineType "work" }}
 .grok/config.toml

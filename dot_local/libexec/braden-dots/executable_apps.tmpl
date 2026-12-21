@@ -1,0 +1,55 @@
+#!/bin/bash
+# Account-dependent installs are separate from unattended chezmoi runs.
+set -euo pipefail
+if [[ "$(uname -s)" != Darwin ]]; then
+  echo "Use the Windows setup script on Windows."
+  exit 1
+fi
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+action="${1:-list}"
+case "$action" in
+  list|store) ;;
+  *) echo "Usage: braden-dots app list | store" >&2; exit 2 ;;
+esac
+
+missing=0
+store_ids=()
+check_app() {
+  local source="$1" name="$2" path="$3" id="${4:-}"
+  if [[ -d "/Applications/$path" || -d "$HOME/Applications/$path" ]]; then
+    return
+  fi
+  printf '%-15s %s\n' "$source" "$name"
+  missing=$((missing + 1))
+  if [[ -n "$id" ]]; then
+    store_ids+=("$id")
+  fi
+}
+
+echo "Apps still needing attention"
+check_app "App Store" "Apple Developer" "Developer.app" 640199958
+check_app "App Store" "Xcode" "Xcode.app" 497799835
+for name in CleanMyMac "CleanShot X" "iStat Menus" Sip TablePlus; do
+  check_app "Setapp" "$name" "Setapp/$name.app"
+done
+{{ if eq .machineType "personal" -}}
+check_app "App Store" "BrightIntosh" "BrightIntosh.app" 6452471855
+check_app "App Store" "RocketSim" "RocketSim.app" 1504940162
+check_app "App Store" "Spark Desktop" "Spark Desktop.app" 6445813049
+check_app "Battle.net" "Warcraft III" "Warcraft III/Warcraft III Launcher.app"
+check_app "Battle.net" "World of Warcraft" "World of Warcraft/World of Warcraft Launcher.app"
+check_app "Manual" "Fizzwick’s Compass" "Fizzwick’s Compass.app"
+{{ end -}}
+if (( missing == 0 )); then
+  echo "All companion apps are present."
+elif (( ${#store_ids[@]} > 0 )); then
+  if [[ "$action" == store ]]; then
+    if ! command -v mas >/dev/null 2>&1; then
+      echo "Install mas with 'brew install mas' and sign in to the App Store first." >&2
+      exit 1
+    fi
+    mas install "${store_ids[@]}"
+  else
+    echo "Sign in to the App Store, then run braden-dots app store."
+  fi
+fi

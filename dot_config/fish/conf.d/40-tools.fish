@@ -12,7 +12,7 @@ set -gx FZF_DEFAULT_OPTS (string join " " -- \
     "--color=marker:#f4dbd6,fg+:#cad3f5,prompt:#c6a0f6,hl+:#ed8796")
 
 set -gx FZF_CTRL_R_OPTS (string join " " -- \
-    "--preview 'echo {} | sed \"s/^[[:space:]]*[0-9]*[[:space:]]*//\" | bat --color=always --language=zsh --style=plain --theme=\"Catppuccin Macchiato\"'" \
+    "--preview 'echo {} | sed \"s/^[[:space:]]*[0-9]*[[:space:]]*//\"'" \
     "--preview-window=right:60%:wrap:border-left")
 
 function __braden_cached_init --argument-names cache_name command_name

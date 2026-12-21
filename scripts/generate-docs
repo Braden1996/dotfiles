@@ -121,7 +121,6 @@ if command -v jq >/dev/null 2>&1; then
 else
 	nvim_count=$(grep -cE '^[[:space:]]*"' "$repo_root/dot_config/nvim/lazy-lock.json")
 fi
-tmux_count=$(grep -cE '^\["\.tmux/plugins/' "$repo_root/.chezmoiexternal.toml")
 
 body="$temp_root/software"
 {
@@ -135,7 +134,7 @@ body="$temp_root/software"
 	printf '\n'
 	printf 'Extensions/plugins: [Cursor](dot_config/cursor/extensions.txt) %s · ' "$cursor_count"
 	printf '[Zsh](dot_zsh_plugins.txt) %s · ' "$zsh_count"
-	printf '[Neovim](dot_config/nvim/lazy-lock.json) %s · tmux %s\n' "$nvim_count" "$tmux_count"
+	printf '[Neovim](dot_config/nvim/lazy-lock.json) %s\n' "$nvim_count"
 } >"$body"
 
 if ! grep -Fq '<!-- generated:software -->' "$readme"; then
