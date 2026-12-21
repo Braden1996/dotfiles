@@ -5,6 +5,7 @@
 # shellcheck disable=SC2016
 
 set -euo pipefail
+export LC_ALL=C
 
 usage() {
 	cat >&2 <<'USAGE'
@@ -29,6 +30,11 @@ readme="$repo_root/README.md"
 chezmoi_bin=${CHEZMOI_BIN:-chezmoi}
 command -v "$chezmoi_bin" >/dev/null 2>&1 || {
 	echo "chezmoi is required" >&2
+	exit 1
+}
+
+command -v jq >/dev/null 2>&1 || {
+	echo "jq is required" >&2
 	exit 1
 }
 
@@ -104,35 +110,55 @@ done
 sort -u -o "$temp_root/personal-only" "$temp_root/personal-only"
 sort -u -o "$temp_root/work-only" "$temp_root/work-only"
 
-awk '
+mise_tools() {
+	awk '
 	/^\[tools\]/ { in_tools = 1; next }
 	/^\[/ { in_tools = 0 }
-	in_tools && /=/ {
+	in_tools && /^[[:space:]]*[^#[:space:]].*=/ {
 		gsub(/[[:space:]]|"/, "")
 		split($0, pair, "=")
 		print pair[1] " " pair[2]
 	}
-' "$repo_root/dot_config/mise/config.toml" >"$temp_root/mise-tools"
+	' "$1"
+}
 
-cursor_count=$(grep -cvE '^[[:space:]]*(#|$)' "$repo_root/dot_config/cursor/extensions.txt")
-if command -v jq >/dev/null 2>&1; then
-	nvim_count=$(jq 'keys | length' "$repo_root/dot_config/nvim/lazy-lock.json")
-else
-	nvim_count=$(grep -cE '^[[:space:]]*"' "$repo_root/dot_config/nvim/lazy-lock.json")
-fi
+mise_tools "$repo_root/dot_config/mise/config.toml" >"$temp_root/mise-tools"
+mise_tools "$repo_root/.mise.toml" >"$temp_root/repo-tools"
+grep -vE '^[[:space:]]*(#|$)' "$repo_root/dot_config/cursor/extensions.txt" >"$temp_root/cursor"
+jq -r 'keys[]' "$repo_root/dot_config/nvim/lazy-lock.json" >"$temp_root/nvim"
+
+windows="$repo_root/windows/packages.json"
+jq -er '.profiles | [.[][]] | unique[]' "$windows" >"$temp_root/groups"
 
 body="$temp_root/software"
 {
-	printf '| Scope | Installed |\n'
+	printf '### Mac packages\n\n'
+	printf '| Profile | Packages |\n'
 	printf '| --- | --- |\n'
-	emit_profile_row 'Homebrew formulae · both' "$temp_root/brew-shared"
-	emit_profile_row 'Homebrew casks · both' "$temp_root/cask-shared"
-	emit_profile_row 'Homebrew · personal only' "$temp_root/personal-only"
-	emit_profile_row 'Homebrew · work only' "$temp_root/work-only"
-	emit_profile_row 'mise runtimes · both' "$temp_root/mise-tools"
-	printf '\n'
-	printf 'Extensions/plugins: [Cursor](dot_config/cursor/extensions.txt) %s · ' "$cursor_count"
-	printf '[Neovim](dot_config/nvim/lazy-lock.json) %s\n' "$nvim_count"
+	emit_profile_row 'Both · command line' "$temp_root/brew-shared"
+	emit_profile_row 'Both · apps and fonts' "$temp_root/cask-shared"
+	emit_profile_row 'Both · mise runtimes' "$temp_root/mise-tools"
+	emit_profile_row 'Personal only' "$temp_root/personal-only"
+	emit_profile_row 'Work only' "$temp_root/work-only"
+
+	printf '\n### Windows packages\n\n'
+	printf '| Profiles | WinGet IDs |\n'
+	printf '| --- | --- |\n'
+	while IFS= read -r group; do
+		profiles=$(jq -er --arg group "$group" '
+			.profiles | [to_entries[] | select(.value | index($group)) | .key] | join(", ")
+		' "$windows")
+		jq -er --arg group "$group" '.[$group][]' "$windows" >"$temp_root/packages"
+		emit_profile_row "$profiles" "$temp_root/packages"
+	done <"$temp_root/groups"
+
+	printf '\n<details>\n<summary>Mac editor extensions and repository tools</summary>\n\n'
+	printf '| Source | Packages |\n'
+	printf '| --- | --- |\n'
+	emit_profile_row '[Cursor extensions](dot_config/cursor/extensions.txt)' "$temp_root/cursor"
+	emit_profile_row '[Neovim plugins](dot_config/nvim/lazy-lock.json)' "$temp_root/nvim"
+	emit_profile_row '[Repository checks only](.mise.toml)' "$temp_root/repo-tools"
+	printf '\n</details>\n'
 } >"$body"
 
 if ! grep -Fq '<!-- generated:software -->' "$readme"; then
