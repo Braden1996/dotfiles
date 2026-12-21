@@ -17,6 +17,7 @@ Library/**
 .config/ghostty/**
 .local/bin/dotfiles-flow-icons
 .local/libexec/braden-dots/flow-icons
+.local/libexec/braden-dots/flow-updater.cjs
 .local/libexec/braden-dots/jsonc-setting.cjs
 {{ end }}
 

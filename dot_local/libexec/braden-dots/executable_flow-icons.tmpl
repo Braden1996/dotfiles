@@ -18,12 +18,12 @@ readonly CURSOR_SETTINGS={{ printf "%s/Library/Application Support/Cursor/User/s
 
 usage() {
   cat <<'USAGE'
-Usage: braden-dots app flow-icons [--public]
+Usage: braden-dots app flow-icons [--public|--zed]
 
 Project the 1Password licence into local-only VS Code and Cursor settings, then
 install or refresh the pinned Flow Icons extension for Zed. Zed's premium
 download still requires explicit network consent. --public never reads or
-projects the licence.
+projects the licence. --zed sets up Zed alone and keeps the key out of editor settings.
 USAGE
 }
 
@@ -31,10 +31,15 @@ fail() { printf '[xx] %s\n' "$*" >&2; }
 warn() { printf '[!!] %s\n' "$*"; }
 note() { printf '[--] %s\n' "$*"; }
 
+unset FLOW_ICONS_LICENSE
 public_only=false
+bootstrap=false
+zed_only=false
 case "${1:-}" in
   "") ;;
   --public) public_only=true ;;
+  --bootstrap) bootstrap=true; public_only=true ;;
+  --zed) zed_only=true ;;
   -h | --help)
     usage
     exit 0
@@ -59,11 +64,30 @@ if [[ ! -r "$SOURCE_DIR/update-icons.cjs" ]]; then
   exit 1
 fi
 
+registration="$HOME/Library/Application Support/Zed/extensions/installed/flow-icons"
+register_extension() {
+  if [[ -L "$registration" && "$(readlink "$registration")" == "$EXTENSION_DIR" ]]; then
+    return
+  fi
+  if [[ -e "$registration" || -L "$registration" ]]; then
+    fail "Kept another Flow Icons installation at $registration. Review it before retrying."
+    return 1
+  fi
+  mkdir -p "$(dirname "$registration")"
+  ln -s "$EXTENSION_DIR" "$registration"
+}
+
+# Do not replace a working premium install during an unauthenticated apply.
+if [[ "$bootstrap" == true && -s "$EXTENSION_DIR/icon_themes/flow-icons.json" ]]; then
+  register_extension
+  exit 0
+fi
+
 node_bin="$(command -v node || true)"
 if [[ -z "$node_bin" && -x {{ printf "%s/.local/share/mise/shims/node" .chezmoi.homeDir | quote }} ]]; then
   node_bin={{ printf "%s/.local/share/mise/shims/node" .chezmoi.homeDir | quote }}
 fi
-if [[ -z "$node_bin" ]]; then
+if [[ "$bootstrap" == false && -z "$node_bin" ]]; then
   fail "Node.js is required; run the managed mise installation first."
   exit 1
 fi
@@ -94,6 +118,66 @@ project_editor_license() {
     return 1
   fi
 }
+
+license_available=false
+premium=false
+if [[ "$public_only" == false && -x "$DOTS_BIN" ]] &&
+  "$DOTS_BIN" secret status flow-icons >/dev/null 2>&1; then
+  license_available=true
+  if [[ -r "$CONSENT_FILE" ]]; then
+    premium=true
+  elif [[ -t 0 && -r /dev/tty ]]; then
+    printf '%s\n' \
+      "Flow Icons premium sends the licence as an Authorization header to" \
+      "https://legit-i9lq.onrender.com/flow-icons and sends an MD5-derived" \
+      "hostname identifier."
+    printf 'Allow this disclosure and remember the choice? [y/N] ' >/dev/tty
+    read -r consent </dev/tty
+    case "$consent" in
+      y | Y | yes | YES)
+        umask 077
+        mkdir -p "$(dirname "$CONSENT_FILE")"
+        printf '%s\n' "Approved Flow Icons premium API disclosure v1" >"$CONSENT_FILE"
+        premium=true
+        ;;
+      *)
+        note "Premium update declined; installing public icons."
+        ;;
+    esac
+  else
+    note "Premium licence found, but consent has not been recorded."
+    note "Run 'braden-dots app flow-icons --zed' interactively for premium icons."
+  fi
+elif [[ "$public_only" == false ]]; then
+  note "Flow Icons licence is not available."
+{{ if eq .machineType "work" }}
+  note "Add 'Flow Icons License' with a 'license key' field to the work vault,"
+  note "or provision it from a trusted personal Mac with:"
+  note "braden-dots secret set flow-icons --vault '<work-vault-id>'"
+{{ else }}
+  note "Add 'Flow Icons License' with a 'license key' field to the configured vault,"
+  note "or store it with: braden-dots secret set flow-icons"
+{{ end }}
+fi
+
+if [[ "$license_available" == true && "$zed_only" == false ]]; then
+  project_editor_license \
+    "VS Code" \
+    "$VSCODE_SETTINGS" \
+    "/Applications/Visual Studio Code.app" \
+    code
+  project_editor_license \
+    "Cursor" \
+    "$CURSOR_SETTINGS" \
+    "/Applications/Cursor.app" \
+    cursor
+fi
+
+if [[ "$premium" == false && "$public_only" == false && -s "$EXTENSION_DIR/icon_themes/flow-icons.json" ]]; then
+  note "Keeping the installed Zed icons."
+  register_extension
+  exit 0
+fi
 
 extension_parent="$(dirname "$EXTENSION_DIR")"
 mkdir -p "$extension_parent"
@@ -147,7 +231,7 @@ fi
 
 # Reuse downloaded icon payloads only when the reviewed updater revision is
 # unchanged. The updater still checks their remote version before installing.
-if [[ "$installed_revision" == "$SOURCE_REVISION" ]]; then
+if [[ "$installed_revision" == "$SOURCE_REVISION" && "$bootstrap" == false ]]; then
   if [[ -d "$EXTENSION_DIR/icons" ]]; then
     cp -R "$EXTENSION_DIR/icons" "$stage_dir/"
   fi
@@ -159,102 +243,19 @@ if [[ -r "$EXTENSION_DIR/config.json" ]]; then
   cp "$EXTENSION_DIR/config.json" "$stage_dir/config.json"
 fi
 
-license_available=false
-premium=false
-if [[ "$public_only" == false && -x "$DOTS_BIN" ]] &&
-  "$DOTS_BIN" secret status flow-icons >/dev/null 2>&1; then
-  license_available=true
-  if [[ -r "$CONSENT_FILE" ]]; then
-    premium=true
-  elif [[ -t 0 && -r /dev/tty ]]; then
-    printf '%s\n' \
-      "Flow Icons premium sends the licence as an Authorization header to" \
-      "https://legit-i9lq.onrender.com/flow-icons and sends an MD5-derived" \
-      "hostname identifier."
-    printf 'Allow this disclosure and remember the choice? [y/N] ' >/dev/tty
-    read -r consent </dev/tty
-    case "$consent" in
-      y | Y | yes | YES)
-        umask 077
-        mkdir -p "$(dirname "$CONSENT_FILE")"
-        printf '%s\n' "Approved Flow Icons premium API disclosure v1" >"$CONSENT_FILE"
-        premium=true
-        ;;
-      *)
-        note "Premium update declined; installing public icons."
-        ;;
-    esac
-  else
-    note "Premium licence found, but consent has not been recorded."
-    note "Run 'braden-dots app flow-icons' interactively; installing public icons now."
-  fi
-elif [[ "$public_only" == false ]]; then
-  note "Flow Icons licence is not available."
-{{ if eq .machineType "work" }}
-  note "Add 'Flow Icons License' with a 'license key' field to the work vault,"
-  note "or provision it from a trusted personal Mac with:"
-  note "braden-dots secret set flow-icons --vault '<work-vault-id>'"
-{{ else }}
-  note "Add 'Flow Icons License' with a 'license key' field to the configured vault,"
-  note "or store it with: braden-dots secret set flow-icons"
-{{ end }}
-fi
-
-if [[ "$license_available" == true ]]; then
-  project_editor_license \
-    "VS Code" \
-    "$VSCODE_SETTINGS" \
-    "/Applications/Visual Studio Code.app" \
-    code
-  project_editor_license \
-    "Cursor" \
-    "$CURSOR_SETTINGS" \
-    "/Applications/Cursor.app" \
-    cursor
-fi
-
-printf 'Building Flow Icons in a staging directory...\n'
-readonly node_guard='
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const root = fs.realpathSync(process.cwd());
-  delete process.env.FLOW_ICONS_LICENSE;
-  const withinRoot = (target) => {
-    const resolved = path.resolve(String(target));
-    if (resolved !== root && !resolved.startsWith(root + path.sep)) {
-      throw new Error("refusing write outside staging directory: " + resolved);
-    }
-  };
-  for (const method of ["mkdirSync", "rmSync", "writeFileSync"]) {
-    const original = fs[method].bind(fs);
-    fs[method] = (target, ...args) => {
-      withinRoot(target);
-      return original(target, ...args);
-    };
-  }
-  const key = process.env.DOTFILES_FLOW_PREMIUM === "1"
-    ? fs.readFileSync(0, "utf8").trim()
-    : "";
-  if (process.env.DOTFILES_FLOW_PREMIUM === "1" && !key) {
-    throw new Error("Flow Icons licence lookup returned no value");
-  }
-  if (key) process.argv[2] = key;
-  require(path.join(root, "update-icons.cjs"));
-'
 if [[ "$premium" == true ]]; then
   (
-    cd "$stage_dir"
+    cd "$stage_dir" || exit 1
     "$DOTS_BIN" secret read flow-icons |
-      FLOW_ICONS_LICENSE='' DOTFILES_FLOW_PREMIUM=1 \
-        "$node_bin" -e "$node_guard"
-  )
-else
+      "$node_bin" "$MODULE_DIR/flow-updater.cjs" premium
+  ) || { fail "Premium update failed. Check 1Password and the network."; exit 1; }
+elif [[ "$bootstrap" == false ]]; then
   (
-    cd "$stage_dir"
-    FLOW_ICONS_LICENSE='' DOTFILES_FLOW_PREMIUM=0 \
-      "$node_bin" -e "$node_guard"
+    cd "$stage_dir" || exit 1
+    "$node_bin" "$MODULE_DIR/flow-updater.cjs" public
   )
 fi
+[[ -s "$stage_dir/icon_themes/flow-icons.json" ]] || { fail "Missing icon theme"; exit 1; }
 
 # Record the source only after the updater has completed successfully.
 printf '%s\n' "$SOURCE_REVISION" >"$stage_dir/.flow-icons-source-revision"
@@ -267,6 +268,7 @@ if ! mv -- "$stage_dir" "$EXTENSION_DIR"; then
   exit 1
 fi
 swap_complete=true
+register_extension
 
 printf '[ok] Flow Icons is ready in %s\n' "$EXTENSION_DIR"
 note "Restart Zed if it was open during the update."

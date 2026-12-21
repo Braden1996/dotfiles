@@ -286,6 +286,21 @@ function atomicWrite(target, contents) {
   }
 }
 
+if (process.argv.length === 5 && process.argv[2] === "set-zed-icons") {
+  const [, , , target, template] = process.argv;
+  try {
+    const defaults = fs.readFileSync(template, "utf8");
+    const original = fs.existsSync(target) ? fs.readFileSync(target, "utf8") : "";
+    const updated = original.trim()
+      ? setRootValue(original, "icon_theme", JSON.stringify(JSON.parse(defaults).icon_theme))
+      : defaults;
+    if (updated !== original) atomicWrite(target, updated);
+  } catch {
+    fail("Could not set Zed icon theme. Check the existing settings file.");
+  }
+  process.exit(0);
+}
+
 if (process.argv.length !== 4 || process.argv[2] !== "set-flow-license") {
   fail("usage: node jsonc-setting.cjs set-flow-license <settings.json>");
 }

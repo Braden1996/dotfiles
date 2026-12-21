@@ -4,7 +4,8 @@ param(
     [ValidateSet('plan','init','apply','status','doctor','sync')]
     [string]$Action = 'plan',
     [Alias('Profile')][ValidateSet('personal','work','gaming')]
-    [string]$Machine
+    [string]$Machine,
+    [string]$Vault
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -30,7 +31,7 @@ if ($Action -eq 'sync') {
     if ($LASTEXITCODE -ne 0 -or $dirty) { throw 'Review local Git changes before syncing.' }
     git -C $repo pull --ff-only
     if ($LASTEXITCODE -ne 0) { throw 'Sync stopped. Resolve the Git error first.' }
-    & (Join-Path $PSScriptRoot 'braden-dots.ps1') apply -Machine $Machine
+    & (Join-Path $PSScriptRoot 'braden-dots.ps1') apply -Machine $Machine -Vault $Vault
     return
 }
 
@@ -120,6 +121,9 @@ if ($Machine -ne 'gaming') {
     if (!(Test-Path -LiteralPath $target) -or (Get-FileHash $source).Hash -ne (Get-FileHash $target).Hash) {
         Write-Warning 'Review your Git ignore file. Existing settings were kept.'
     }
+}
+if ($apply -and $Machine -ne 'gaming') {
+    & (Join-Path $PSScriptRoot 'flow-icons.ps1') -Machine $Machine -Vault $Vault
 }
 if ($Action -eq 'doctor') {
     if (!(Get-Command op -ErrorAction SilentlyContinue)) { throw 'Reopen PowerShell to refresh PATH, then retry.' }

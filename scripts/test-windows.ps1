@@ -11,6 +11,53 @@ $env:LOCALAPPDATA = $root
 $env:APPDATA = Join-Path $root 'roaming'
 $seen = @{}
 $events = [Collections.Generic.List[string]]::new()
+$flow = Join-Path $root 'Zed/extensions/installed/flow-icons'
+$zedSettings = Join-Path $env:APPDATA 'Zed/settings.json'
+$downloads = [Collections.Generic.List[string]]::new()
+$reads = [Collections.Generic.List[string]]::new()
+$pin = Get-Content -Raw (Join-Path (Split-Path $PSScriptRoot) '.chezmoidata.toml')
+if ($pin -notmatch 'archiveSha256 = "([a-f0-9]{64})"') { throw 'Missing test pin.' }
+$hash = $Matches[1]
+function Invoke-WebRequest([switch]$UseBasicParsing, $Uri, $OutFile) {
+    if ($Uri -notmatch '^https://codeload.github.com/BenjaminHalko/flow-icons-zed/tar.gz/[0-9a-f]{40}$') { throw 'Unexpected archive.' }
+    $downloads.Add($Uri)
+    Set-Content -LiteralPath $OutFile -Value 'fixture'
+}
+function Get-FileHash($Path, $LiteralPath, $Algorithm) {
+    if (!$LiteralPath) { $LiteralPath = $Path }
+    if ($LiteralPath -like '*flow.tar.gz') {
+        if ($seen.ContainsKey('badHash')) { return @{Hash='bad'} }
+        return @{Hash=$hash}
+    }
+    Microsoft.PowerShell.Utility\Get-FileHash -LiteralPath $LiteralPath
+}
+function tar {
+    $dir = $args[-1]
+    New-Item -ItemType Directory -Force -Path (Join-Path $dir 'icon_themes') | Out-Null
+    Set-Content -Encoding Ascii -LiteralPath (Join-Path $dir 'icon_themes/flow-icons.json') -Value 'public'
+    Set-Content -Encoding Ascii -LiteralPath (Join-Path $dir 'update-icons.cjs') -Value @'
+if (process.argv[2] !== "fixture-flow-secret") process.exit(1);
+require("fs").writeFileSync("icon_themes/flow-icons.json", "premium");
+'@
+    $global:LASTEXITCODE = 0
+}
+function mise {
+    if ($args[0] -eq 'where') { Split-Path (Get-Command node -CommandType Application | Select-Object -First 1).Source }
+    $global:LASTEXITCODE = 0
+}
+function op {
+    if (($args -join '|') -cne 'item|get|Flow Icons License|--vault|Test<>Vault|--fields|label=license key|--reveal') {
+        throw 'Wrong vault or field selection.'
+    }
+    $reads.Add('read')
+    $global:LASTEXITCODE = 0
+    'fixture-flow-secret'
+}
+function Read-Host($Prompt) {
+    if ($Prompt -like '1Password vault*') { return '' }
+    if ($seen.ContainsKey('consent')) { return 'y' }
+    return 'n'
+}
 function winget {
     $verb = $args[0]
     $package = $args[2]
@@ -45,6 +92,7 @@ try {
     & $scriptPath apply
     & $scriptPath status
     if ($events.Count -ne $gaming.Count) { throw 'Repeated install or skipped app.' }
+    if ($downloads.Count -or (Test-Path $flow)) { throw 'Gaming installed editor assets.' }
     $seen.Remove('Overwolf.CurseForge')
     $seen['cancel'] = $true
     try { & $scriptPath apply; throw 'Accepted an incomplete install.' }
@@ -60,6 +108,26 @@ try {
         & $scriptPath init -Machine personal
         & $scriptPath apply
         & $scriptPath status
+        $icons = Join-Path $flow 'icon_themes/flow-icons.json'
+        if ($downloads.Count -ne 1 -or !(Test-Path $icons)) { throw 'Missing or repeated setup.' }
+        if ((Get-Content -Raw $zedSettings | ConvertFrom-Json).icon_theme.dark -ne 'Flow Dim') { throw 'Missing Flow Dim.' }
+        Set-Content -Encoding Ascii -LiteralPath $zedSettings -Value "{ // local preferences
+            ""tab_size"": 6,
+        }"
+        & $scriptPath apply -Vault 'Test<>Vault'
+        if ($reads.Count) { throw 'Read licence without consent.' }
+        $localSettings = Get-Content -Raw $zedSettings
+        if ($localSettings -notmatch 'local preferences' -or $localSettings -notmatch 'Flow Dim' -or $localSettings -notmatch 'tab_size') { throw 'JSONC preference lost.' }
+        $seen['consent'] = $true
+        $seen['badHash'] = $true
+        try { & $scriptPath apply -Vault 'Test<>Vault'; throw 'Unverified archive accepted.' }
+        catch { if ($_ -notmatch 'checksum mismatch') { throw } }
+        if ($reads.Count -or (Get-Content -Raw $icons).Trim() -ne 'public') { throw 'Bad archive affected previous install.' }
+        $seen.Remove('badHash')
+        & $scriptPath apply -Vault 'Test<>Vault'
+        & $scriptPath apply
+        if ($reads.Count -ne 1 -or (Get-Content -Raw $icons).Trim() -ne 'premium') { throw 'Premium setup failed or repeated.' }
+        $seen.Remove('consent')
         if ($events.Count -ne $personal.Count + 2) { throw 'Unexpected personal install count.' }
         foreach ($app in 'Valve.Steam','Overwolf.CurseForge') { $seen.Remove($app) }
         Remove-Item -LiteralPath (Join-Path $battlePath 'Battle.net Launcher.exe')

@@ -1,0 +1,7 @@
+{{ if eq .chezmoi.os "darwin" -}}
+#!/bin/bash
+set -euo pipefail
+# Install the bundled public icons before the first 1Password login.
+# Reviewed source: {{ .flowIcons.revision }}
+"$HOME/.local/libexec/braden-dots/flow-icons" --bootstrap
+{{ end -}}

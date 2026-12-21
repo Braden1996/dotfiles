@@ -30,16 +30,32 @@ permissioned and rotated separately.
 
 ## Flow Icons
 
-Flow Icons is installed on both personal and work Macs. It uses premium icons
-when the current profile’s configured vault contains the optional licence,
-otherwise it installs the public set.
+Personal and work profiles install the bundled Flow Dim theme for Zed before
+login. The gaming profile skips editors. Automatic setup keeps the licence
+out of editor settings. The first premium download on each machine asks
+permission to send the licence and a hash of the hostname to
+`https://legit-i9lq.onrender.com/flow-icons`. Declining keeps the current icons.
+
+- **Mac** — Chezmoi registers the local extension in Zed. After 1Password setup,
+  `braden-dots init` upgrades it. To retry or refresh Zed alone, run
+  `braden-dots app flow-icons --zed`.
+- **Windows** — During init or apply, enter the intended 1Password vault when
+  prompted. If the CLI is not ready, sign in, reopen PowerShell and run
+  `.\windows\braden-dots.ps1 apply -Vault 'your vault name or ID'`.
+  The script remembers the approved vault for this profile. It checks the
+  same archive checksum as Chezmoi and uses mise with the pinned Node version.
+  New Zed installations use the shared settings. For an existing file, only
+  `icon_theme` changes. An unmanaged Flow Icons folder is left alone.
+
+Restart Zed if it was open during setup.
 
 Each machine vault should contain:
 
 - item: `Flow Icons License`
 - concealed field: `license key`
 
-Apply that vault’s value to every installed editor with:
+On Mac, the following optional command also writes the licence into installed
+VS Code and Cursor settings.
 
 ```sh
 braden-dots secret status flow-icons
@@ -84,7 +100,7 @@ The Zed updater:
 - asks once before sending the licence and hostname-derived identifier to the
   upstream premium API;
 - builds in a staging directory and swaps only after success;
-- falls back to public icons when the optional licence is missing.
+- keeps existing icons when the optional licence is unavailable.
 
 Run `braden-dots app flow-icons --public` to avoid reading the licence.
 The public path leaves any existing VS Code or Cursor licence setting untouched.

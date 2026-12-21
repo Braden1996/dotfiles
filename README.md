@@ -46,6 +46,8 @@ braden-dots identity test
 braden-dots app list
 ```
 
+The first apply installs Flow Dim in Zed. During `braden-dots init`, approve the one-time [Flow Icons Premium prompt](docs/secrets.md#flow-icons) to use the licence in your chosen vault. Restart Zed if it was already open.
+
 On a personal Mac, finish the Battle.net installer in `/Applications` when it opens. Setup also installs Steam and CurseForge.
 
 Sign in to the stores shown in the list. Install the named apps through Setapp or Battle.net. For App Store purchases, sign in and run `brew install mas`, then `braden-dots app store`. Run `braden-dots app list` again to check what’s left. [App details](docs/apps.md)
@@ -77,7 +79,7 @@ cd "$HOME\dotfiles"
 
 Choose `gaming` for the PC, `personal` for a development PC with games, or `work` for development without games. Use the same name on both lines. Read the plan before running init. [Windows packages and troubleshooting](docs/apps.md#windows)
 
-Sign in to the intended 1Password account and turn on CLI integration. Open a new PowerShell window, go to `$HOME\dotfiles` and run `.\windows\braden-dots.ps1 doctor`. On personal and gaming PCs, sign in to Steam and Battle.net, install your games, then open CurseForge to find them.
+Sign in to the intended 1Password account and turn on CLI integration. Open a new PowerShell window and go to `$HOME\dotfiles`. Development profiles install Flow Dim in Zed. If you signed in after setup, run `.\windows\braden-dots.ps1 apply -Vault 'your vault name or ID'` and approve [premium activation](docs/secrets.md#flow-icons). Run `.\windows\braden-dots.ps1 doctor` to check the account. On personal and gaming PCs, sign in to Steam and Battle.net, install your games, then open CurseForge to find them.
 
 ## Everyday commands
 

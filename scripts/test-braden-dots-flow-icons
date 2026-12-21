@@ -72,6 +72,7 @@ mkdir -p \
 	"$(dirname "$vscode_settings")" \
 	"$(dirname "$cursor_settings")"
 cp "$repo_root/dot_local/libexec/braden-dots/jsonc-setting.cjs" "$settings_patcher"
+cp "$repo_root/dot_local/libexec/braden-dots/flow-updater.cjs" "$(dirname "$helper")/"
 printf '// reviewed updater fixture\n' >"$source_dir/update-icons.cjs"
 printf 'fixture extension\n' >"$source_dir/extension.toml"
 cat >"$vscode_settings" <<'EOF'
@@ -107,7 +108,7 @@ if [[ "${1:-}" == */jsonc-setting.cjs ]]; then
 fi
 printf '%s' "${FLOW_ICONS_LICENSE:-}" >>"$FAKE_STATE/node-env"
 payload=""
-if [[ "$*" == *" -e "* || "${1:-}" == -e ]]; then
+if [[ "${2:-}" == premium ]]; then
 	payload=$(cat)
 	printf '%s' "$payload" >"$FAKE_STATE/node-stdin"
 fi
@@ -185,6 +186,8 @@ grep -Fq "\"$license_setting\": \"$existing_license\"" \
 	"$cursor_settings" ||
 	fail "a missing secret must preserve Cursor's existing local licence"
 
+registration="$home_dir/Library/Application Support/Zed/extensions/installed/flow-icons"
+[[ -L "$registration" && "$registration" -ef "$extension_dir" ]] || fail "missing Zed registration"
 # An updater failure must leave the complete previous extension untouched.
 printf 'preserve-me\n' >"$extension_dir/local-sentinel"
 old_revision="$(<"$extension_dir/.flow-icons-source-revision")"
@@ -247,6 +250,24 @@ if find "$(dirname "$extension_dir")" -maxdepth 1 \
 	-name '.flow-icons-stage.*' -print -quit | grep -q .; then
 	fail "staging directories should be cleaned after success"
 fi
+
+# First apply must work offline. A subsequent authenticated init must upgrade
+# the public set without creating local copies of the key in other editors.
+mv "$extension_dir" "$temp_root/first-install"
+mkdir -p "$source_dir/icon_themes" "$source_dir/icons"
+printf '{"themes":[]}\n' >"$source_dir/icon_themes/flow-icons.json"
+printf 'bundled\n' >"$source_dir/icons/result"
+: >"$fake_state/secret-calls"
+rm -f "$registration"
+FAKE_NODE_FAIL=1 run_helper --bootstrap >/dev/null
+[[ -L "$registration" && ! -s "$fake_state/secret-calls" ]] || fail "bootstrap needs no vault"
+[[ "$(<"$extension_dir/icons/result")" == bundled ]] || fail "missing bundled icons"
+printf '{}\n' >"$cursor_settings"
+FAKE_SECRET_PRESENT=1 run_helper --zed >/dev/null
+[[ "$(<"$cursor_settings")" == '{}' ]] || fail "automatic setup wrote a key to Cursor"
+run_helper --bootstrap >/dev/null
+run_helper --zed >/dev/null
+[[ "$(<"$extension_dir/icons/result")" == premium ]] || fail "locked vault downgraded icons"
 
 # An interruption between the two renames must restore the last good install.
 printf 'survive-interruption\n' >"$extension_dir/interruption-sentinel"

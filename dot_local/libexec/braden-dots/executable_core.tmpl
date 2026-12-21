@@ -54,6 +54,11 @@ cmd_init() {
 	"$MODULE_DIR/identity" sync || return 1
 	"$MODULE_DIR/identity" ensure || return 1
 
+	# First apply precedes 1Password setup. Upgrade Zed here after login.
+	if [[ -x "$MODULE_DIR/flow-icons" ]]; then
+		"$MODULE_DIR/flow-icons" --zed || return 1
+	fi
+
 	printf '\nValidating the workstation\n'
 	"$MODULE_DIR/doctor"
 }
