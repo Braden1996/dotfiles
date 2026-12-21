@@ -277,7 +277,16 @@ static void reconcile(void) { @autoreleasepool {
     if(![policyGuard observeTopology:fingerprint at:NSProcessInfo.processInfo.systemUptime]) {schedule();return;}
     NSMutableSet *present=[NSMutableSet set];
     for(NSDictionary *d in mapping)[present addObject:connectionIdentity(d)];
-    if([present containsObject:@"other"]) {report(@"An additional monitor is attached; leaving configuration to macOS");return;}
+    if([present containsObject:@"other"]) {
+        // Name the unrecognized connection so a transient or mis-identified link
+        // (for example a monitor whose name is not yet published) is diagnosable.
+        NSMutableArray *unknown=[NSMutableArray array];
+        for(NSDictionary *d in mapping) if([connectionIdentity(d) isEqualToString:@"other"])
+            [unknown addObject:[NSString stringWithFormat:@"%@/%@@%@ %@x%@",d[@"ProductID"]?:@"?",d[@"ProductName"]?:@"?",
+                d[@"Address"]?:@"?",d[@"MaxW"]?:@"?",d[@"MaxH"]?:@"?"]];
+        report([@"An additional monitor is attached; leaving configuration to macOS: " stringByAppendingString:[unknown componentsJoinedByString:@", "]]);
+        return;
+    }
     BOOL asus=[present containsObject:@"asus"],xdr=[present containsObject:@"xdr"];
     NSDictionary *av=monitors();Monitor *a=av[@"asus"],*x=av[@"xdr"];
     NSError *error=nil;
