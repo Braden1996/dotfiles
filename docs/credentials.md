@@ -8,7 +8,7 @@ There are three different lifetimes to keep in mind.
 | --- | --- | --- |
 | GitHub API token for `gh` | Machine-specific 1Password API Credential, read into process memory for each invocation | The GitHub form requests 365 days by default. GitHub or the organization can set an earlier date. |
 | SSH authentication and signing keys for Git | 1Password and the Mac’s SSH agent. Public halves and routing files are local. | Work agent copies last nine hours. Personal copies last until logout. |
-| Work Mac’s 1Password service account token | Login Keychain, entered through `identity store-token` | Governed independently by 1Password. The work machine needs this to reload credentials. |
+| Work Mac’s 1Password service account token | Login Keychain, set up by `braden-dots init` | Governed independently by 1Password. The work machine needs this to reload credentials. |
 
 ## Personal Mac
 
@@ -60,9 +60,16 @@ braden-dots identity provision-token "$machine" --vault "$vault" \
 ```
 
 On the work Mac choose the work profile, machine name, default work login and
-vault above. Use `braden-dots identity store-token` for the **1Password service
-account**. Run `braden-dots init` to enroll personal access if configured. The work profile only reads provisioned
-items. It does not open GitHub, create items or require a personal login.
+vault above. Run `braden-dots init` in Terminal and follow the
+[phone handoff](#transfer-the-service-credential) for each missing credential.
+The work profile only reads provisioned items. It does not open GitHub,
+create items or require a personal login.
+
+Setup reuses the existing work credential. If authentication fails, check
+network access and the configured vault first. Use `braden-dots identity store-token`
+to deliberately replace a revoked work credential. If an environment token is
+set, it takes precedence over Keychain. Unset it before persistent setup.
+
 A legacy plaintext service account file is ignored on macOS. Migrate to the
 Keychain and verify access before removing an old file.
 
@@ -113,8 +120,7 @@ braden-dots identity provision-token "$machine" --identity personal \
 ```
 
 **Enroll on the work Mac.** Choose the ordinary work vault by name or ID
-when initializing Chezmoi. Run `braden-dots identity store-token` once for
-the ordinary work account. The work routing note holds only the separate
+when initializing Chezmoi. The work routing note holds only the separate
 vault ID and the git identity, so the work account cannot fetch the second
 service credential.
 
@@ -130,8 +136,20 @@ braden-dots apply
 
 ### Transfer the service credential
 
-Run `braden-dots init` in Terminal on the work Mac. It discovers the separate
-vault ID and shows the item name. Wait for the hidden prompt before sharing.
+After installing the dotfiles, run `braden-dots init` in Terminal. Keep your
+phone handy. Setup prompts only for missing credentials, in this order.
+
+- **Work vault** — Find `Service Account Auth Token: Work` in your private
+  1Password vault. Match the configured work vault and machine. Setup checks
+  that the token sees only that vault and finds this machine’s default SSH
+  pair before saving the token in the login Keychain. macOS may ask you to
+  allow Keychain access when the `security` tool first reads it.
+- **Personal GitHub** — If configured, setup discovers the separate vault ID
+  and displays `Service Account Auth Token: Personal GitHub - <machine> - Touch ID`.
+  Only this credential uses the Secure Enclave and Touch ID. If you cancel
+  here, rerun `braden-dots init` to resume with the saved work credential.
+
+Use a **fresh link for each item**. Wait for its hidden prompt before sharing.
 
 1. On your phone or trusted Mac, open that item in 1Password. Check it
    contains only the dedicated service credential and safe metadata.
@@ -142,18 +160,19 @@ vault ID and shows the item name. Wait for the hidden prompt before sharing.
    channel for the restricted link. Verify your email using the code from
    your phone. No personal 1Password or GitHub sign-in is needed on the Mac.
 3. Pause clipboard history before copying. Copy only the credential from
-   the shared page, close it and paste at the hidden prompt. Press Return
-   and approve Touch ID. The helper checks the vault scope and tries to
-   clear the clipboard if it still matches. It cannot erase clipboard
+   the shared page, close it and paste at the matching hidden prompt. Press
+   Return. Approve Touch ID for personal GitHub. The helper tries to clear
+   the clipboard if it still matches. It cannot erase clipboard
    history. Delete the link in 1Password’s sharing history if still active.
 
 The single view limits the link. Anyone who kept the credential can reuse
 it independently of Touch ID. If exposed, revoke the service account and
-re-enroll with a replacement. Keep it out of the work vault, the ordinary
-work Keychain entry, shell commands and environment variables.
+re-enroll with a replacement. Keep both tokens out of the shared work vault,
+shell commands and environment variables. Never store the personal token
+in the ordinary work Keychain entry.
 
-The approval starts the first session. Setup skips enrollment on subsequent
-runs. If the routing note lacks the ID, run
+The personal Touch ID approval starts the first session. If the personal
+routing note lacks the separate vault ID, run
 `braden-dots identity personal-setup 'replace-with-separate-vault-id'`
 first. Use this explicit command to replace an existing enrollment.
 

@@ -160,10 +160,10 @@ func isServiceCredential(_ token: String) -> Bool {
     token.hasPrefix("ops_") && token.count > 4 && !token.contains(where: { $0.isWhitespace })
 }
 
-func readServiceToken() throws -> String {
+func readServiceToken(_ prompt: String) throws -> String {
     var buffer = [CChar](repeating: 0, count: 8192)
     defer { buffer.withUnsafeMutableBytes { _ = memset_s($0.baseAddress!, $0.count, 0, $0.count) } }
-    guard readpassphrase("Dedicated personal vault service token: ", &buffer, buffer.count,
+    guard readpassphrase(prompt, &buffer, buffer.count,
                          RPP_REQUIRE_TTY) != nil else { throw Failure.invalid }
     let token = String(cString: buffer)
     guard isServiceCredential(token) else {
@@ -176,10 +176,62 @@ func readServiceToken() throws -> String {
     return token
 }
 
+// The work credential goes to the same login Keychain entry used by
+// identity, secret and doctor. It must never be the personal vault reader.
+struct ListedVault: Decodable { let id, name: String }
+
+func workVaultID(_ visible: Data, expected: String) throws -> String {
+    let vaults = try JSONDecoder().decode([ListedVault].self, from: visible)
+    guard vaults.count == 1, !expected.isEmpty,
+          vaults[0].id == expected || vaults[0].name == expected else { throw Failure.vault }
+    return vaults[0].id
+}
+
+func checkWorkKeys(_ data: Data, auth: String, sign: String) throws {
+    struct Key: Decodable { let title: String }
+    let keys = try JSONDecoder().decode([Key].self, from: data)
+    for title in [auth, sign] {
+        guard keys.filter({ $0.title == title }).count == 1 else { throw Failure.invalid }
+    }
+}
+
+func saveWorkToken(_ token: String, account: String, service: String, replace: Bool) throws {
+    let query: [String: Any] = [
+        kSecClass as String: kSecClassGenericPassword,
+        kSecAttrAccount as String: account,
+        kSecAttrService as String: service
+    ]
+    let value = [kSecValueData as String: Data(token.utf8)]
+    var item = query
+    item[kSecValueData as String] = Data(token.utf8)
+    item[kSecAttrDescription as String] = "1Password work service account"
+    var status = SecItemAdd(item as CFDictionary, nil)
+    if status == errSecDuplicateItem && replace {
+        status = SecItemUpdate(query as CFDictionary, value as CFDictionary)
+    }
+    guard status == errSecSuccess else { throw Failure.io }
+}
+
+func setupWork(_ args: [String]) throws {
+    guard args.count == 8, !args[3].isEmpty, !args[4].isEmpty, !args[5].isEmpty,
+          isatty(STDIN_FILENO) == 1, isatty(STDOUT_FILENO) == 1 else {
+        fputs("Run braden-dots init interactively in Terminal.\n", stderr)
+        throw Failure.invalid
+    }
+    let token = try readServiceToken("Work vault service token (login Keychain): ")
+    let vault = Vault(machine: args[2], id: args[3], token: token)
+    let id = try workVaultID(vault.op(["vault", "list", "--format", "json"]), expected: vault.id)
+    // Check the ordinary machine pair too, in case the configured vault
+    // itself was accidentally set to the separate personal vault.
+    try checkWorkKeys(vault.op(["item", "list", "--vault", id, "--categories", "SSH Key",
+                               "--format", "json"]), auth: args[6], sign: args[7])
+    try saveWorkToken(token, account: args[4], service: args[5], replace: args[1] == "replace-work")
+}
+
 func enroll(_ machine: String, _ id: String) throws {
     guard id.range(of: "^[a-z0-9]{26}$", options: .regularExpression) != nil else { throw Failure.invalid }
     _ = try Enrollment.context()
-    let token = try readServiceToken()
+    let token = try readServiceToken("Dedicated personal vault service token (Touch ID): ")
     let vault = Vault(machine: machine, id: id, token: token)
     struct ListedVault: Decodable { let id: String }
     let visible = try JSONDecoder().decode([ListedVault].self, from:
@@ -348,6 +400,17 @@ func main() throws {
     guard args.count >= 3, args[2].range(of: "^[A-Za-z0-9][A-Za-z0-9._-]*$",
           options: .regularExpression) != nil else { throw Failure.invalid }
     let machine = args[2]
+    if args[1] == "add-work" || args[1] == "replace-work" {
+        do { try setupWork(args) }
+        catch Failure.io {
+            fputs("Could not save the work credential. Check Keychain access or use identity store-token to replace it.\n", stderr)
+            exit(1)
+        } catch {
+            fputs("Work credential not saved. Check the work vault, network and provisioned machine keys.\n", stderr)
+            exit(1)
+        }
+        return
+    }
     try FileManager.default.createDirectory(atPath: root, withIntermediateDirectories: true)
     var info = stat()
     guard lstat(root, &info) == 0, info.st_uid == getuid(), (info.st_mode & S_IFMT) == S_IFDIR,
@@ -376,6 +439,19 @@ func main() throws {
 }
 
 #if LEASE_TEST
+// Check the exact vault and default machine pair without saving anything.
+let workList = Data(#"[{"id":"work-id","name":"Team<>Work"}]"#.utf8)
+let several = Data(#"[{"id":"work-id","name":"Team<>Work"},{"id":"other","name":"Other"}]"#.utf8)
+precondition((try? workVaultID(workList, expected: "Team<>Work")) == "work-id")
+precondition((try? workVaultID(workList, expected: "work-id")) == "work-id")
+precondition((try? workVaultID(workList, expected: "other")) == nil)
+precondition((try? workVaultID(several, expected: "work-id")) == nil)
+precondition((try? workVaultID(Data("[]".utf8), expected: "work-id")) == nil)
+let workKeys = Data(#"[{"title":"auth"},{"title":"sign"}]"#.utf8)
+let duplicate = Data(#"[{"title":"auth"},{"title":"sign"},{"title":"auth"}]"#.utf8)
+try checkWorkKeys(workKeys, auth: "auth", sign: "sign")
+precondition((try? checkWorkKeys(workKeys, auth: "other", sign: "sign")) == nil)
+precondition((try? checkWorkKeys(duplicate, auth: "auth", sign: "sign")) == nil)
 // Never read or modify the user's real clipboard in tests.
 precondition(!isServiceCredential("https://example.invalid/share"))
 precondition(!isServiceCredential("ops_"))

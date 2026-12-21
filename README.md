@@ -30,7 +30,7 @@ Open a new terminal window. Press Tab on an empty line to open Yazi, or after ty
 Follow just your profile.
 
 - **Personal** — Unlock 1Password and enable **Settings → Developer → Integrate with 1Password CLI**. Use a writable vault. Run the commands below with the GitHub login from step 2.
-- **Work** — Run `braden-dots identity store-token`. Paste the work service account token at the hidden prompt. Skip the personal login commands. For personal GitHub access, [prepare the separate vault](docs/credentials.md#personal-github-on-a-work-mac) on a trusted device. Init finds its ID in the work routing note and guides you through a [one-view handoff from your phone](docs/credentials.md#transfer-the-service-credential) and Touch ID. Each approval lasts nine hours.
+- **Work** — Skip the login commands below and go to step 4 with your phone handy. `braden-dots init` guides you through [one-view AirDrop links](docs/credentials.md#transfer-the-service-credential), first for the work vault and then, if [configured](docs/credentials.md#personal-github-on-a-work-mac), for personal GitHub. Each item has its own hidden prompt. Only personal GitHub uses the nine-hour Touch ID session.
 
 ```sh
 op whoami
@@ -56,7 +56,7 @@ Sign in to the stores shown in the list. Install the named apps through Setapp o
 
 ## Prepare a work Mac
 
-On a trusted personal Mac, make a dedicated work vault and a [read-only service account](https://developer.1password.com/docs/service-accounts/get-started/) with access only to that vault. Save its token securely. Replace the example values below. If the work GitHub login is new to this Mac, sign in with the GitHub command above first.
+On a trusted personal Mac, make a dedicated work vault and a [read-only service account](https://developer.1password.com/docs/service-accounts/get-started/) with access only to that vault. Save its token in your private 1Password vault as `Service Account Auth Token: Work`. If you have multiple work Macs, label each item for its machine and check the vault ID before sharing. Replace the example values below. If the work GitHub login is new to this Mac, sign in with the GitHub command above first.
 
 ```sh
 machine='work-mac-01'

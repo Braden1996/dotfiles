@@ -650,7 +650,7 @@ find-generic-password)
 		exit 0
 	fi
 	# The 1Password service-account token every rendered helper is configured with.
-	if [[ "$service" == dotfiles-test-token ]]; then
+	if [[ "$service" == dotfiles-test-token && -z "${FAKE_EMPTY_KEYCHAIN:-}" ]]; then
 		[[ " $* " == *" -w "* ]] && printf 'test-service-token\n'
 		exit 0
 	fi
@@ -1716,7 +1716,15 @@ echo "$1" >>"$FAKE_STATE/requests"
 [[ -z "${FAKE_DENY:-}" ]] || exit 1
 case "$1" in
 api) printf '%s\n' '{"fields":[{"label":"username","value":"Braden1996"},{"label":"credential","value":"fixture-scoped-correct"}]}' ;;
+add-work | replace-work)
+	[[ $# == 7 && "$2" == ci-work && "$3" == "Target<>Vault" && -n "$4" &&
+		"$5" == dotfiles-test-token && "$6" == "GitHub Machine Auth (ci-work)" &&
+		"$7" == "GitHub Machine Sign (ci-work)" ]] || exit 1
+	[[ "$1" == replace-work || ! -s "$FAKE_STATE/keychain" ]] || exit 1
+	printf '%s\t%s\t%s\n' "$5" "$4" test-service-token >"$FAKE_STATE/keychain"
+	;;
 enroll)
+	[[ -z "${FAKE_CANCEL_PERSONAL:-}" ]] || exit 1
 	[[ "$3" == abcdefghijklmnopqrstuvwxyz ]] || exit 1
 	echo '{"machine":"ci-work","id":"abcdefghijklmnopqrstuvwxyz","auth":"ssh-ed25519 AAAA","sign":"ssh-ed25519 BBBB"}' >"$HOME/.ssh/braden-personal/enrollment.json"
 	;;
@@ -1739,14 +1747,41 @@ GATE
 		fail "work vault access overlaps personal vault"
 	fi
 	[[ ! -e "$FAKE_STATE/requests" ]] || fail "enrollment before vault separation"
-	run_helper "$work_mac" setup >"$FAKE_STATE/first-init"
-	assert_contains "$FAKE_STATE/requests" enroll "setup should discover the machine-specific vault"
+	# Simulate a Mac with neither credential. The hidden native prompts are
+	# replaced with the gate above, including a simulated Keychain write.
+	if FAKE_EMPTY_KEYCHAIN=1 FAKE_DENY=1 run_helper "$work_mac" setup >"$FAKE_STATE/denied" 2>&1; then
+		fail "work denial should stop setup"
+	fi
+	assert_eq add-work "$(cat "$FAKE_STATE/requests")" "a failed work handoff must stop before personal enrollment"
+	[[ ! -s "$FAKE_STATE/keychain" ]] || fail "denial must not persist a work credential"
+	: >"$FAKE_STATE/requests"
+	FAKE_EMPTY_KEYCHAIN=1 run_helper "$work_mac" setup >"$FAKE_STATE/first-init"
+	assert_eq $'add-work\nenroll' "$(cat "$FAKE_STATE/requests")" "fresh setup must enroll work before personal"
+	assert_contains "$FAKE_STATE/first-init" "Service Account Auth Token: Work" "show the ordinary work item"
+	assert_eq 2 "$(grep -c AirDrop "$FAKE_STATE/first-init")" "guide both handoffs separately"
+	assert_not_contains "$FAKE_STATE/first-init" "test-service-token" "work credential must not be printed"
+	assert_not_contains "$FAKE_STATE/security-calls" "test-service-token" "work credential must not enter argv"
 	assert_contains "$FAKE_STATE/first-init" "Service Account Auth Token: Personal GitHub - ci-work - Touch ID" "show the machine's exact bootstrap item"
 	assert_contains "$FAKE_STATE/first-init" "one view" "limit the handoff to a single view"
 	assert_contains "$FAKE_STATE/first-init" "AirDrop" "describe the phone handoff"
-	assert_not_contains "$FAKE_STATE/op-calls" "item share" "setup must never generate a share link"
+	[[ "$(grep -c $'item\tshare' "$FAKE_STATE/op-calls" || true)" == 0 ]] || fail "setup must never generate a share link"
+	# Resume after the second handoff was cancelled, even when the work
+	# credential was saved on the previous run.
+	rm "$home/.ssh/braden-personal/enrollment.json"
 	: >"$FAKE_STATE/requests"
-	run_helper "$work_mac" setup >"$FAKE_STATE/repeat-init"
+	if FAKE_EMPTY_KEYCHAIN=1 FAKE_CANCEL_PERSONAL=1 run_helper "$work_mac" setup >"$FAKE_STATE/cancel" 2>&1; then
+		fail "personal denial should stop setup"
+	fi
+	assert_eq enroll "$(cat "$FAKE_STATE/requests")" "personal denial must keep the work entry"
+	FAKE_EMPTY_KEYCHAIN=1 run_helper "$work_mac" setup >"$FAKE_STATE/resume"
+	assert_not_contains "$FAKE_STATE/resume" "Service Account Auth Token: Work" "resume must reuse the saved work entry"
+	assert_contains "$FAKE_STATE/resume" "Personal GitHub - ci-work" "resume should prompt for the separate vault"
+	: >"$FAKE_STATE/requests"
+	FAKE_EMPTY_KEYCHAIN=1 run_helper "$work_mac" setup >"$FAKE_STATE/repeat-init"
+	[[ ! -s "$FAKE_STATE/requests" ]] || fail "repeat init should reuse both credentials"
+	run_helper "$work_mac" store-token >/dev/null
+	assert_eq replace-work "$(cat "$FAKE_STATE/requests")" "only manual replacement uses replace-work"
+	: >"$FAKE_STATE/requests"
 	assert_not_contains "$FAKE_STATE/repeat-init" "AirDrop" "skip the handoff once enrolled"
 	if FAKE_PERSONAL_VAULT=wrong run_helper "$work_mac" setup >/dev/null 2>&1; then
 		fail "changed enrollment must be reviewed"

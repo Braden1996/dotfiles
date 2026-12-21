@@ -91,7 +91,7 @@ Commands:
   personal-status           Check the Touch ID window without unlocking
   personal-lock             End the personal GitHub session immediately
 {{- end }}
-  store-token   Store the service account token in the macOS keychain (work only)
+  store-token   Verify and replace the ordinary work Mac Keychain credential
   status [--repo PATH] [--json]
                 Report backend, agent, effective author, signing key and SSH route
   ensure        Load managed keys only when the agent does not already hold them
@@ -825,8 +825,8 @@ cmd_status() {
 
 # The ordinary service account never reads a personal key or API credential.
 # The native helper is only installed on work Macs. Build locally on first use.
-personal_gate() {
-  [[ "$WORK_MAC" == true ]] || { fail "Personal sessions are only for work Macs."; return 1; }
+work_mac_helper() {
+  [[ "$WORK_MAC" == true ]] || { fail "This credential helper is only for work Macs."; return 1; }
   require_safe_machine || return 1
   local action="$1" source binary tmp
   shift
@@ -836,7 +836,7 @@ personal_gate() {
     tmp="$(mktemp "$binary.XXXXXXXX")" || return 1
     if ! /usr/bin/xcrun swiftc -O "$source" -o "$tmp" || ! mv -f "$tmp" "$binary"; then
       rm -f "$tmp"
-      fail "Cannot build the personal GitHub helper. Check Xcode Command Line Tools."
+      fail "Cannot build the work Mac credential helper. Check Xcode Command Line Tools."
       return 1
     fi
   fi
@@ -906,14 +906,9 @@ cmd_personal_setup() {
   fi
   check_personal_vault "$target" || return 1
   note "Enroll $MACHINE for personal GitHub with Touch ID."
-  note "Wait for the hidden service token prompt before sharing. On your phone, find this private 1Password item:"
-  note "  Service Account Auth Token: Personal GitHub - $MACHINE - Touch ID"
-  note "Choose Share, restrict it to your verified email, select one view and the shortest expiry."
-  note "AirDrop the link to this Mac if allowed. Verify your email in the browser without signing in."
-  note "Pause clipboard history first. Copy only the credential and close the shared page."
-  note "Paste only at that prompt, then approve Touch ID. Setup tries to clear a matching clipboard entry."
-  note "Never paste the share link, a GitHub token or the ordinary Work token here."
-  personal_gate enroll "$target" || return 1
+  guide_service_handoff "Service Account Auth Token: Personal GitHub - $MACHINE - Touch ID"
+  note "Use only the separate personal credential here, then approve Touch ID."
+  work_mac_helper enroll "$target" || return 1
   # Retire old copies from the ordinary agent before sync replaces the
   # public halves. Leave work authentication and signing keys loaded.
   for file in "$SSH_DIR"/id_github_{auth,sign}_personal.pub; do
@@ -1157,6 +1152,12 @@ setup_preflight() {
   require_vault || ready=1
   (( ready == 0 )) || return 1
 
+  # Only explicit setup can request the work credential. Never replace an
+  # existing entry implicitly, even if authentication or the network fails.
+  if [[ "$WORK_MAC" == true && "$(token_source)" == none ]]; then
+    cmd_store_token add-work || return 1
+  fi
+
   # An unlocked app with a known account still needs a signed-in session.
   # Trigger it here rather than making the user re-run setup after doing it by
   # hand -- op signin raises the app's own prompt, so nothing is typed here.
@@ -1172,8 +1173,8 @@ setup_preflight() {
     fail "1Password CLI is not authenticated"
     # Show op's own message. Ours names the usual cause; only op knows the
     # actual one, and hiding it makes this the hardest step to debug.
-    printf '%s\n' "$whoami_output" | sed 's/^/     /' >&2
     if [[ "$BACKEND" == "desktop" ]]; then
+      printf '%s\n' "$whoami_output" | sed 's/^/     /' >&2
       # Distinguish "no account" from "account known but not signed in": the
       # fixes are completely different, and conflating them sends you to a
       # setting that is already switched on.
@@ -2672,7 +2673,7 @@ cmd_load() {
 cmd_unload() {
   require_command ssh-add || return 1
   if [[ "$WORK_MAC" == true && -S "$SSH_DIR/braden-personal/control" ]]; then
-    personal_gate lock || return 1
+    work_mac_helper lock || return 1
   fi
 
   local key key_file removed=0 failed=0 recorded=0
@@ -2712,36 +2713,28 @@ cmd_unload() {
   fi
 }
 
-cmd_store_token() {
-  if [[ "$BACKEND" != "service-account" ]]; then
-    fail "only work machines need a service account token"
-    note "Personal machines authenticate as you through the 1Password app."
-    return 1
-  fi
-  if ! command -v security >/dev/null 2>&1; then
-    fail "the macOS keychain is unavailable on this host"
-    note "Use the login Keychain on macOS."
-    return 1
-  fi
+guide_service_handoff() {
+  note "Wait for the hidden token prompt. On your phone, open this private 1Password item:"
+  note "  $1"
+  note "Choose Share, restrict it to your email, select one view and the shortest expiry."
+  note "AirDrop the link to this Mac if allowed. Verify your email in the browser without signing in."
+  note "Pause clipboard history first. Copy only the credential and close the shared page."
+  note "Paste the credential at the hidden prompt and press Return. Never paste the link or a GitHub token."
+  note "Setup tries to clear a matching clipboard entry."
+}
 
-  note "This login Keychain entry is for the ordinary work vault '$VAULT' only."
-  note "Never enter the separate Personal GitHub Touch ID token here."
-  note "Paste the work service account token when prompted."
-  note "It is not echoed, and never appears in argv, ps output or shell history."
-  # -w LAST and with no value makes security prompt on the terminal, which is
-  # the only form that keeps the token out of the process list.
-  if security add-generic-password \
-    -U \
-    -a "$KEYCHAIN_ACCOUNT" \
-    -s "$KEYCHAIN_SERVICE" \
-    -D "1Password service account token" \
-    -j "Used by braden-dots on this work machine" \
-    -w; then
-    pass "stored the token in the login keychain as '$KEYCHAIN_SERVICE'"
-  else
-    fail "could not store the token"
+cmd_store_token() {
+  if [[ "$WORK_MAC" != true ]]; then
+    fail "only work Macs store a service account token in the login Keychain"
     return 1
   fi
+  require_vault && require_command security && require_command op || return 1
+  note "Set up work access for $MACHINE. The login Keychain entry is for '$VAULT' only."
+  guide_service_handoff "Service Account Auth Token: Work"
+  note "Use the ordinary Work credential only. Personal GitHub has a separate Touch ID prompt."
+  # Init can only insert. An explicit store-token can replace a verified entry.
+  work_mac_helper "$1" "$VAULT" "$KEYCHAIN_ACCOUNT" "$KEYCHAIN_SERVICE" "$AUTH_ITEM" "$SIGN_ITEM" || return 1
+  pass "stored the verified work credential in the login Keychain as '$KEYCHAIN_SERVICE'"
 
   if [[ -e "$TOKEN_FILE" ]]; then
     warn "a plaintext token still exists at $TOKEN_FILE"
@@ -2762,7 +2755,7 @@ cmd_store_token() {
 # tab can separate them.
 read_api_item() {
   if [[ "$WORK_MAC" == true && "$1" == "$(account_item_title token "$MACHINE" personal)" ]]; then
-    personal_gate api
+    work_mac_helper api
   else
     op_run item get "$1" --vault "$VAULT" --format json --reveal 2>/dev/null
   fi
@@ -3180,14 +3173,14 @@ main() {
     provision) cmd_provision "$@" ;;
     provision-token) cmd_provision_token "$@" ;;
     personal-setup) cmd_personal_setup "$@" ;;
-    personal-status) personal_gate status ;;
-    personal-lock) personal_gate lock ;;
+    personal-status) work_mac_helper status ;;
+    personal-lock) work_mac_helper lock ;;
     personal-ssh)
       [[ -r "$SSH_DIR/id_github_auth_personal.pub" && -r "$SSH_DIR/id_github_sign_personal.pub" ]] ||
         { fail "Personal GitHub needs enrollment and identity sync."; return 1; }
-      personal_gate ssh
+      work_mac_helper ssh
       ;;
-    store-token) cmd_store_token ;;
+    store-token) cmd_store_token replace-work ;;
     status) cmd_status "$@" ;;
     ensure) cmd_ensure "$@" ;;
     preflight) cmd_preflight ;;

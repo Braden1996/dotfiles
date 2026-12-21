@@ -9,6 +9,9 @@ trap 'if [[ -x "$tmp/helper" ]]; then "$tmp/helper" lock ci >/dev/null 2>&1 || t
 xcrun swiftc -warnings-as-errors "$source_file" -o "$tmp/production"
 xcrun swiftc -D LEASE_TEST "$source_file" -o "$tmp/lease"
 "$tmp/lease"
+# Unattended work setup must fail before reading the clipboard or writing to Keychain.
+if "$tmp/production" add-work ci vault user service auth sign </dev/null >"$tmp/log" 2>&1; then exit 1; fi
+grep -q 'interactively in Terminal' "$tmp/log"
 # Replace the hardware adapter at compile time only. Keep the binary in the
 # private test directory, which also determines its isolated socket path.
 {
@@ -25,6 +28,7 @@ struct Vault {
         return self
     }
 }
+func setupWork(_ args: [String]) throws { throw Failure.denied }
 func readEnrollment(_ name: String) throws -> Vault { Vault() }
 func enroll(_ name: String, _ id: String) throws { throw Failure.denied }
 SWIFT
