@@ -159,9 +159,17 @@ func enroll(_ machine: String, _ id: String) throws {
         vault.op(["vault", "list", "--format", "json"]))
     guard visible.map({ $0.id }) == [id] else { throw Failure.invalid }
     let entry = try Enrollment.create(vault)
-    // Validate hardware support and decryption before replacing a working setup.
-    guard try entry.unlock().token == token else { throw Failure.denied }
+    // Opening the new enrollment is the first session. The following init
+    // checks can use the same Touch ID approval. Only ciphertext is staged.
+    let previous = FileManager.default.fileExists(atPath: record.path) ? try Data(contentsOf: record) : nil
     try JSONEncoder().encode(entry).write(to: record, options: .atomic)
+    do {
+        try start(machine)
+    } catch {
+        if let previous { try previous.write(to: record, options: .atomic) }
+        else { try FileManager.default.removeItem(at: record) }
+        throw error
+    }
 }
 
 // The control socket accepts a single operation per connection. No arbitrary

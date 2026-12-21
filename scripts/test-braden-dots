@@ -572,6 +572,13 @@ EOF
 	assert_eq 'git@github-personal:Braden1996/dotfiles.git' \
 		"$(git -C "$FIXTURE_LOCAL" config --get remote.origin.url)" \
 		"source should use the scoped alias when another account is default"
+	# Separately configured push destinations must not bypass the work route.
+	git -C "$FIXTURE_LOCAL" config remote.origin.pushurl "$FIXTURE_REMOTE"
+	if env HOME="$work_home" BRADEN_DOTS_SOURCE="$FIXTURE_LOCAL" \
+		"$work_source" push >"$FIXTURE_ROOT/push-guard" 2>&1; then
+		fail "work push ignored a competing push URL"
+	fi
+	assert_contains "$FIXTURE_ROOT/push-guard" 'effective fetch and push' "expected guarded work route"
 
 	render_suite personal ""
 	local missing_home=$RENDER_HOME missing_source=$RENDER_LIBEXEC/source

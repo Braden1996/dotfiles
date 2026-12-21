@@ -30,7 +30,7 @@ Open a new terminal window. Press Tab on an empty line to open Yazi, or after ty
 Follow just your profile.
 
 - **Personal** — Unlock 1Password and enable **Settings → Developer → Integrate with 1Password CLI**. Use a writable vault. Run the commands below with the GitHub login from step 2.
-- **Work** — Run `braden-dots identity store-token`. Paste the work service account token at the hidden prompt. Skip the personal login commands. For personal GitHub access, [enroll the separate vault with Touch ID](docs/credentials.md#personal-github-on-a-work-mac) before init. Each approval lasts nine hours.
+- **Work** — Run `braden-dots identity store-token`. Paste the work service account token at the hidden prompt. Skip the personal login commands. For personal GitHub access, [prepare the separate vault](docs/credentials.md#personal-github-on-a-work-mac) on a trusted device. Init reads its ID from the work routing note and prompts for the separate service credential and Touch ID. Each approval lasts nine hours.
 
 ```sh
 op whoami
@@ -101,7 +101,7 @@ For a development PC, [prepare a GitHub credential](docs/credentials.md#windows-
 | Get the latest setup | `braden-dots sync` | `.\windows\braden-dots.ps1 sync` |
 | Check for problems | `braden-dots doctor` | `.\windows\braden-dots.ps1 doctor` |
 
-On Mac, preview upgrades with `braden-dots update --check`. Run `braden-dots update` to install them. If you have local edits, sync applies your local copy. Check `braden-dots source diff` before publishing.
+On Mac, preview upgrades with `braden-dots update --check`. Run `braden-dots update` to install them. If you have local edits, sync applies your local copy. Check `braden-dots source diff` before publishing. If all changes are intended, use `braden-dots source publish -m "Describe the correction"` to validate, sign and push.
 
 ## Project tools
 

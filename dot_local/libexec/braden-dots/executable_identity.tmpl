@@ -87,7 +87,7 @@ Commands:
                           [--profile ci-reader|pr-maintainer] [--expires-in <days>]
                           [--no-open] [--yes]
 {{- if and (eq .chezmoi.os "darwin") (eq $backend "service-account") }}
-  personal-setup VAULT_ID   Enroll this Mac's separate personal vault
+  personal-setup [VAULT_ID] Enroll this Mac's separate personal vault
   personal-status           Check the Touch ID window without unlocking
   personal-lock             End the personal GitHub session immediately
 {{- end }}
@@ -847,14 +847,46 @@ personal_slug() {
   [[ "$WORK_MAC" == true && "$1" == personal ]]
 }
 
+# Store only the destination vault ID on the existing work routing note.
+# Credentials for that vault must never be readable by the work account.
+personal_vault_hint() {
+  identity_field "$IDENTITY_PREFIX (personal)" "personalVault-$MACHINE"
+}
+
+check_work_scope() {
+  prime_vault_id || return 1
+  if ! op_run vault list --format json 2>/dev/null |
+    jq -e --arg work "$VAULT_ID" 'type == "array" and length == 1 and .[0].id == $work' >/dev/null; then
+    fail "The unattended account must see only the configured work vault."
+    return 1
+  fi
+}
+
+# Only explicit setup can start enrollment. Sync, preflight and shell startup
+# must never ask for a service credential or change an existing enrollment.
+setup_personal_route() {
+  local items target existing="$SSH_DIR/braden-personal/enrollment.json"
+  check_work_scope || return 1
+  items="$(vault_items_json)" || return 1
+  item_title_exists_in_json "$items" "$IDENTITY_PREFIX (personal)" || return 0
+  if [[ -e "$existing" ]]; then
+    if target="$(personal_vault_hint)" && [[ -n "$target" ]]; then
+      if ! jq -e --arg machine "$MACHINE" --arg id "$target" \
+        '.machine == $machine and .id == $id' "$existing" >/dev/null; then
+        fail "Personal vault changed. Review it before running identity personal-setup again."
+        return 1
+      fi
+    fi
+    return 0
+  fi
+  cmd_personal_setup
+}
+
 check_personal_vault() {
   local id="$1" items kind
   [[ "$id" =~ ^[a-z0-9]{26}$ ]] || { fail "Use the separate personal vault ID."; return 1; }
-  if ! op_run vault list --format json 2>/dev/null |
-    jq -e --arg id "$id" 'type == "array" and length > 0 and all(.[]; .id != $id)' >/dev/null; then
-    fail "Cannot confirm the unattended work account is excluded from the personal vault."
-    return 1
-  fi
+  check_work_scope || return 1
+  [[ "$VAULT_ID" != "$id" ]] || { fail "The two vaults must be separate."; return 1; }
   items="$(vault_items_json)" || return 1
   for kind in auth sign token; do
     if item_title_exists_in_json "$items" "$(account_item_title "$kind" "$MACHINE" personal)"; then
@@ -865,10 +897,28 @@ check_personal_vault() {
 }
 
 cmd_personal_setup() {
-  [[ "$WORK_MAC" == true && $# == 1 ]] || { fail "Work Mac usage: identity personal-setup VAULT_ID"; return 2; }
-  require_safe_machine && require_vault && check_personal_vault "$1" || return 1
-  personal_gate enroll "$1" || return 1
-  pass "Touch ID enrollment verified. Run braden-dots init to sync routing."
+  [[ "$WORK_MAC" == true && $# -le 1 ]] || { fail "Work Mac usage: identity personal-setup [VAULT_ID]"; return 2; }
+  require_safe_machine && require_vault || return 1
+  local target="${1:-}" file key
+  if [[ -z "$target" ]] && ! target="$(personal_vault_hint)"; then
+    fail "No vault ID on the work identity. Run braden-dots identity personal-setup VAULT_ID."
+    return 1
+  fi
+  check_personal_vault "$target" || return 1
+  note "Enroll $MACHINE for personal GitHub with Touch ID."
+  note "Use the separate service account from a trusted device. Never enter the ordinary Work token here."
+  personal_gate enroll "$target" || return 1
+  # Retire old copies from the ordinary agent before sync replaces the
+  # public halves. Leave work authentication and signing keys loaded.
+  for file in "$SSH_DIR"/id_github_{auth,sign}_personal.pub; do
+    [[ -r "$file" ]] || continue
+    key="$(recorded_key "$file")"
+    if agent_holds_key "$key"; then
+      printf '%s\n' "$key" | ssh-add -d - >/dev/null 2>&1 ||
+        { fail "Could not unload the old personal key. Check the work agent."; return 1; }
+    fi
+  done
+  pass "Touch ID enrollment verified."
 }
 
 # Public halves are captured at enrollment so ordinary sync and status are
@@ -1197,6 +1247,9 @@ cmd_setup() {
   else
     note "Automatic SSH key creation is disabled on work profiles; keys must"
     note "already have been provisioned for this machine."
+    if [[ "$WORK_MAC" == true ]]; then
+      setup_personal_route || return 1
+    fi
   fi
 
   printf '\nWriting local key files and the trust store\n'
@@ -1371,6 +1424,7 @@ cmd_sync() {
   require_vault || return 1
   require_safe_machine || return 1
   prime_vault_id || return 1
+  if [[ "$WORK_MAC" == true ]]; then check_work_scope || return 1; fi
   # Clean up Keychain entries from earlier releases.
   clear_token_cache
 
@@ -2116,7 +2170,7 @@ cmd_sync_identities() {
         if [[ -n "$auth_id$sign_id" ]] ||
           item_title_exists_in_json "$items" "$(account_item_title token "$MACHINE" personal)" ||
           ! auth_key="$(personal_public auth)" || ! sign_key="$(personal_public sign)"; then
-          fail "Separate the personal credentials and run braden-dots identity personal-setup VAULT_ID."
+          fail "Separate the personal credentials and run braden-dots init from Terminal."
           rm -rf -- "$staged_root"
           return 1
         fi
@@ -3090,6 +3144,13 @@ cmd_gh() {
     resolve_repo_github_account "$repo" || return 1
     title="$RESOLVED_TOKEN_TITLE"
     configured_user="$RESOLVED_GITHUB_USER"
+    if [[ "$EFFECTIVE_HOST" == github-* ]]; then
+      # gh cannot infer a github.com repository from a custom SSH hostname
+      # before the alias has been installed. Use the validated checkout.
+      local target
+      target="$(identity_remote_target "$EFFECTIVE_REMOTE")" || return 1
+      export GH_REPO="github.com/$target"
+    fi
   fi
 
   load_verified_token "$title" "$configured_user" || return 1

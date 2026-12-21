@@ -61,7 +61,7 @@ braden-dots identity provision-token "$machine" --vault "$vault" \
 
 On the work Mac choose the work profile, machine name, default work login and
 vault above. Use `braden-dots identity store-token` for the **1Password service
-account**. Enroll personal access first if needed, then run `braden-dots init`. The work profile only reads provisioned
+account**. Run `braden-dots init` to enroll personal access if configured. The work profile only reads provisioned
 items. It does not open GitHub, create items or require a personal login.
 A legacy plaintext service account file is ignored on macOS. Migrate to the
 Keychain and verify access before removing an old file.
@@ -101,24 +101,43 @@ Choose the actual personal repository scope and the new vault ID.
 personal_vault=replace-with-separate-vault-id
 gh auth switch -h github.com -u Braden1996
 braden-dots identity add personal 'your-email' 'Braden1996/dotfiles' --vault "$vault"
+op item edit 'Git Identity (personal)' --vault "$vault" \
+  "personalVault-${machine}[text]=$personal_vault" >/dev/null
 braden-dots identity provision "$machine" --identity personal \
   --vault "$personal_vault" --github-user Braden1996
 braden-dots identity provision-token "$machine" --identity personal \
   --vault "$personal_vault" --github-user Braden1996 --target Braden1996/dotfiles
 ```
 
-**Enroll on the work Mac.** Apply these dotfiles with the work profile,
-configure the normal work service account with `identity store-token`, then
-run the following before init. Use the 26-character vault ID. At the hidden
-prompt enter the second service account token. Never export it, use it with
-`store-token`, or pass it as a command argument.
+**Enroll on the work Mac.** Choose the ordinary work vault by name or ID
+when initializing Chezmoi. Run `braden-dots identity store-token` once for
+the ordinary work account. The work routing note holds only the separate
+vault ID and the git identity, so the work account cannot fetch the second
+service credential.
+
+If the checkout predates the gate and its previous keys have been retired,
+use the public repository for this one-time update on a **clean master**
+checkout. Check `braden-dots source diff` first. The command leaves origin
+intact and refuses divergent histories. Skip this step for a fresh checkout.
 
 ```sh
-braden-dots identity personal-setup 'replace-with-separate-vault-id'
+chezmoi git -- pull --ff-only https://github.com/Braden1996/dotfiles.git master
+braden-dots apply
+```
+
+Run `braden-dots init` in Terminal. It finds the separate vault ID for this
+machine. Enter its service account token once at the hidden enrollment
+prompt from a trusted device and approve Touch ID. Keep it out of the work
+vault, normal Keychain entry, shell environment and command arguments.
+The approval starts the first session. Setup skips enrollment on subsequent
+runs. If the routing note lacks the ID, run
+`braden-dots identity personal-setup 'replace-with-separate-vault-id'`
+first. Use this explicit command to replace an existing enrollment.
+
+```sh
 braden-dots init
-braden-dots identity status --repo . --json
+braden-dots source status
 braden-dots identity personal-status
-braden-dots identity personal-lock
 ```
 
 Setup checks the vault split, verifies Touch ID and saves public keys plus
@@ -134,6 +153,19 @@ The personal session uses a separate SSH agent. `personal-status` never
 unlocks it. Run `personal-lock` to end it immediately. `ensure` cannot
 unlock it. No personal GitHub sign-in or second computer is needed during
 daily use.
+
+For everyday updates run `braden-dots sync`. It keeps uncommitted changes.
+To publish corrections, check the source diff first. Publish only if all
+listed changes belong in the commit. Fetch and push must both use the same
+personal SSH route through origin. The read-only API token checks CI while
+SSH handles the signed push.
+
+```sh
+braden-dots source diff
+braden-dots source publish -m 'Describe the correction'
+chezmoi cd
+braden-dots identity gh --repo . -- run list --branch master
+```
 
 The approval controls new access through these helpers. Processes running
 as your user can use the session while it is open. Expiration cannot stop

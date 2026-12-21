@@ -127,7 +127,8 @@ collect_status() {
 	expected_origin="$(dots_recommended_origin 2>/dev/null || true)"
 	expected_host="$(dots_source_ssh_host 2>/dev/null || true)"
 	actual_host="$(remote_host "$origin" 2>/dev/null || true)"
-	if [[ -n "$actual_host" ]]; then
+	# A passive status read must not start a personal Touch ID session.
+	if [[ -n "$actual_host" && ! ( "$DOTS_PROFILE" == work && "$actual_host" == github-personal ) ]]; then
 		actual_user="$(authenticated_user "$actual_host" 2>/dev/null || true)"
 	fi
 
@@ -333,6 +334,9 @@ cmd_fetch() {
 	source="$(source_path)" || return 1
 	remote="$(upstream_remote 2>/dev/null || true)"
 	[[ -n "$remote" ]] || remote=origin
+	if [[ "$DOTS_PROFILE" == work ]]; then
+		require_source_identity_route || return 1
+	fi
 	if ! git -C "$source" remote get-url "$remote" >/dev/null 2>&1; then
 		dots_fail "source remote is not configured: $remote"
 		return 1
@@ -354,6 +358,20 @@ require_source_identity_route() {
 		dots_fail "the source identity route cannot be resolved"
 		dots_note "Run: braden-dots identity sync"
 		return 1
+	fi
+	# Account for a different tracking remote, pushurl, multiple destinations
+	# and Git's URL rewrites before allowing fetch or publish on a work Mac.
+	if [[ "$DOTS_PROFILE" == work ]]; then
+		local remote
+		remote="$(upstream_remote 2>/dev/null || true)"
+		[[ -n "$remote" ]] || remote=origin
+		if [[ "$remote" != origin ||
+			"$(git_source remote get-url --all origin)" != "$expected" ||
+			"$(git_source remote get-url --push --all origin)" != "$expected" ]]; then
+			dots_fail "Review the work checkout's upstream and effective fetch and push URLs."
+			dots_note "Both must use $expected through origin."
+			return 1
+		fi
 	fi
 	if [[ "$current" != "$expected" ]]; then
 		dots_fail "refusing to publish through an unexpected source origin"
