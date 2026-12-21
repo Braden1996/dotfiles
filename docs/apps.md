@@ -9,7 +9,7 @@ The [Brewfile template](../dot_config/homebrew/Brewfile.tmpl) contains the share
 - **Existing apps** — Vendor copies of Raycast and Grok Bot keep their own updater. If another cask conflicts with an existing app, inspect the existing copy before retrying. Avoid forced adoption or removal.
 - **App Store** — Apple Developer and Xcode go on both profiles. Personal adds BrightIntosh, RocketSim and Spark Desktop. The optional [mas](https://github.com/mas-cli/mas) command only installs missing, previously acquired apps. If one is new, get it from the App Store first.
 - **Setapp** — On both profiles, open Setapp and install CleanMyMac, CleanShot X, iStat Menus, Sip and TablePlus. You need an active subscription.
-- **Games** — On personal Macs, install Warcraft III and World of Warcraft from Battle.net. Install Fizzwick’s Compass from your trusted original source. Its installer is not automated.
+- **Games** — Personal Macs get Steam, Battle.net and CurseForge. Finish the Battle.net installer in `/Applications`. If you closed it early, run `brew reinstall --cask battle-net` only if the app is missing. Install Warcraft III and World of Warcraft from Battle.net. Open CurseForge after installing WoW and select the correct game folder and edition. Install Fizzwick’s Compass from your trusted original source. Its installer is not automated.
 
 Run `braden-dots app list` for missing companion apps and `braden-dots doctor` for the Homebrew and shell checks. If a tool is missing on the first run, fix the reported issue and rerun `chezmoi apply`. If you removed a managed cask later, reinstall it explicitly with `brew install --cask NAME`.
 
@@ -24,6 +24,8 @@ The [PowerShell script](../windows/braden-dots.ps1) reads [the package groups](.
 - `apply` checks installed packages first. WinGet handles installer and agreement prompts. A failed query stops setup. A failed install is reported by name so you can fix it and rerun the command.
 - `status` lists missing packages. `doctor` also checks 1Password CLI access. Use Windows Hello and the intended desktop account. Do not transfer a Mac service token or private SSH keys.
 - `sync` requires a clean checkout and only fast-forwards. Use `git status` to check local edits.
+
+Personal and gaming PCs get Steam, Battle.net and CurseForge. The script installs the Battle.net launcher under Program Files (x86). Pick the game libraries separately in Steam and Battle.net. Open CurseForge after installing WoW and check the game folder and edition. Work PCs skip all three apps.
 
 Development profiles seed Git’s global ignore file when absent. Existing files are kept. Configure work Git identity and signing according to your employer’s policy. Mac Keychain and SSH helpers are Mac-specific. The [Windows Rex client](https://www.superlogical.com/rex/docs/installation) is still in alpha, so use your existing Windows terminal.
 

@@ -46,6 +46,8 @@ braden-dots identity test
 braden-dots app list
 ```
 
+On a personal Mac, finish the Battle.net installer in `/Applications` when it opens. Setup also installs Steam and CurseForge.
+
 Sign in to the stores shown in the list. Install the named apps through Setapp or Battle.net. For App Store purchases, sign in and run `brew install mas`, then `braden-dots app store`. Run `braden-dots app list` again to check what’s left. [App details](docs/apps.md)
 
 ## Prepare a work Mac
@@ -75,7 +77,7 @@ cd "$HOME\dotfiles"
 
 Choose `gaming` for the PC, `personal` for a development PC with games, or `work` for development without games. Use the same name on both lines. Read the plan before running init. [Windows packages and troubleshooting](docs/apps.md#windows)
 
-Sign in to the intended 1Password account and turn on CLI integration. Open a new PowerShell window, go to `$HOME\dotfiles` and run `.\windows\braden-dots.ps1 doctor`. Choose your games and library locations in Battle.net and Steam.
+Sign in to the intended 1Password account and turn on CLI integration. Open a new PowerShell window, go to `$HOME\dotfiles` and run `.\windows\braden-dots.ps1 doctor`. On personal and gaming PCs, sign in to Steam and Battle.net, install your games, then open CurseForge to find them.
 
 ## Everyday commands
 
@@ -103,7 +105,7 @@ Edit [shared agent instructions](.chezmoitemplates/agent-guidance.md.tmpl) once.
 | --- | --- |
 | Homebrew formulae · both | `bat`, `chezmoi`, `eza`, `fish`, `fzf`, `gh`, `git`, `jq`, `mise`, `neovim`, `ripgrep`, `starship`, `yazi`, `zoxide` |
 | Homebrew casks · both | `1password`, `1password-cli`, `blender`, `claude`, `cursor`, `font-atkinson-hyperlegible`, `font-fira-code-nerd-font`, `google-chrome`, `grok-bot`, `linear`, `notion`, `orbstack`, `raycast`, `rex-app`, `setapp`, `slack`, `t3-code`, `thebrowsercompany-dia`, `zed` |
-| Homebrew · personal only | `battle-net`, `discord`, `mullvad-vpn`, `signal`, `steam` |
+| Homebrew · personal only | `battle-net`, `curseforge`, `discord`, `mullvad-vpn`, `signal`, `steam` |
 | Homebrew · work only | — |
 | mise runtimes · both | `node 22`, `python 3.14.4` |
 

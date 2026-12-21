@@ -45,9 +45,11 @@ cask "thebrowsercompany-dia"
 cask "zed"
 {{ if eq .machineType "personal" }}
 ## Personal Macs
-cask "battle-net"
+# Keep launchers installed directly by their vendors under their own updaters.
+cask "battle-net" unless File.file?("/Applications/Battle.net.app/Contents/Info.plist") && !File.directory?("#{ENV.fetch('HOMEBREW_PREFIX', '/opt/homebrew')}/Caskroom/battle-net")
+cask "curseforge" unless File.file?("/Applications/CurseForge.app/Contents/Info.plist") && !File.directory?("#{ENV.fetch('HOMEBREW_PREFIX', '/opt/homebrew')}/Caskroom/curseforge")
 cask "discord"
 cask "mullvad-vpn"
 cask "signal"
-cask "steam"
+cask "steam" unless File.file?("/Applications/Steam.app/Contents/Info.plist") && !File.directory?("#{ENV.fetch('HOMEBREW_PREFIX', '/opt/homebrew')}/Caskroom/steam")
 {{- end }}

@@ -4,6 +4,9 @@ $scriptPath = Join-Path (Split-Path $PSScriptRoot) 'windows/braden-dots.ps1'
 $oldLocal = $env:LOCALAPPDATA
 $oldRoaming = $env:APPDATA
 $root = Join-Path ([IO.Path]::GetTempPath()) ([guid]::NewGuid().ToString())
+$oldPrograms = ${env:ProgramFiles(x86)}
+${env:ProgramFiles(x86)} = Join-Path $root 'Program Files (x86)'
+$battlePath = Join-Path ${env:ProgramFiles(x86)} 'Battle.net'
 $env:LOCALAPPDATA = $root
 $env:APPDATA = Join-Path $root 'roaming'
 $seen = @{}
@@ -18,27 +21,52 @@ function winget {
         if ($seen.ContainsKey('fail')) { $global:LASTEXITCODE = 1 }
     } elseif ($verb -eq 'install' -and $args[6] -eq '--no-upgrade') {
         $events.Add($package)
-        $seen[$package] = $true
+        if ($package -eq 'Blizzard.BattleNet') {
+            $expected = Join-Path ${env:ProgramFiles(x86)} 'Battle.net'
+            if ($args[7] -ne '--location' -or $args[8] -ne $expected) { throw 'Wrong Battle.net location.' }
+            New-Item -ItemType Directory -Force -Path $expected | Out-Null
+            New-Item -ItemType File -Path (Join-Path $expected 'Battle.net Launcher.exe') | Out-Null
+            return
+        }
+        if ($args.Count -ne 7) { throw 'Unexpected installer arguments.' }
+        if (!$seen.ContainsKey('cancel')) { $seen[$package] = $true }
     } else { throw 'Unexpected WinGet operation.' }
 }
 try {
     $work = @(& $scriptPath plan -Machine work)
     $gaming = @(& $scriptPath plan -Machine gaming)
     $personal = @(& $scriptPath plan -Machine personal)
-    if ($work -contains 'Valve.Steam' -or $work -notcontains 'AgileBits.1Password' -or $gaming -contains 'Anysphere.Cursor') { throw 'Profile leak.' }
-    if ($gaming -notcontains 'Valve.Steam' -or $personal.Count -le $work.Count) { throw 'Incomplete selection.' }
+    foreach ($app in 'Valve.Steam','Blizzard.BattleNet','Overwolf.CurseForge') {
+        if ($work -contains $app -or $personal -cnotcontains $app -or $gaming -cnotcontains $app) { throw "Wrong profile for $app" }
+    }
+    if ($work -notcontains 'AgileBits.1Password' -or $gaming -contains 'Anysphere.Cursor') { throw 'Profile leak.' }
+    if ($events.Count) { throw 'Plan changed installed apps.' }
     & $scriptPath init -Machine gaming
     & $scriptPath apply
     & $scriptPath status
     if ($events.Count -ne $gaming.Count) { throw 'Repeated install or skipped app.' }
+    $seen.Remove('Overwolf.CurseForge')
+    $seen['cancel'] = $true
+    try { & $scriptPath apply; throw 'Accepted an incomplete install.' }
+    catch { if ($_ -notmatch 'Check these packages.*Overwolf.CurseForge') { throw } }
+    $seen.Remove('cancel')
+    & $scriptPath apply
     & {
         # Shadow the read-only PowerShell home variable in this test scope.
         Set-Variable -Name HOME -Scope Local -Force -Value (Join-Path $root 'home')
         New-Item -ItemType Directory -Force -Path $HOME | Out-Null
         $custom = Join-Path $HOME 'AGENTS.md'
         Set-Content -LiteralPath $custom -Value 'Local instructions'
+        & $scriptPath init -Machine personal
+        & $scriptPath apply
+        & $scriptPath status
+        if ($events.Count -ne $personal.Count + 2) { throw 'Unexpected personal install count.' }
+        foreach ($app in 'Valve.Steam','Overwolf.CurseForge') { $seen.Remove($app) }
+        Remove-Item -LiteralPath (Join-Path $battlePath 'Battle.net Launcher.exe')
+        $beforeWork = $events.Count
         & $scriptPath init -Machine work
         & $scriptPath apply
+        if ($events.Count -ne $beforeWork) { throw 'Work installed a personal app.' }
         if ((Get-Content -Raw $custom).Trim() -ne 'Local instructions') { throw 'Replaced local instructions.' }
         $source = Join-Path (Split-Path $PSScriptRoot) '.chezmoitemplates/agent-guidance.md.tmpl'
         if ((Get-FileHash (Join-Path $env:APPDATA 'Zed/AGENTS.md')).Hash -ne (Get-FileHash $source).Hash) { throw 'Zed path mismatch.' }
@@ -53,6 +81,7 @@ try {
     if ($events.Count -ne $installed) { throw 'Install after failed lookup.' }
     Write-Host 'Windows profile and repeat-run tests passed.'
 } finally {
+    ${env:ProgramFiles(x86)} = $oldPrograms
     $env:LOCALAPPDATA = $oldLocal
     $env:APPDATA = $oldRoaming
     if (Test-Path $root) { Remove-Item -LiteralPath $root -Recurse -Force }

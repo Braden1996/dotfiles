@@ -39,9 +39,17 @@ for profile in personal work; do
 	if [[ "$profile" == personal ]]; then
 		grep -q '6452471855 1504940162 6445813049' "$TEST_LOG"
 		grep -q 'Warcraft III' "$root/list"
+		for name in Steam CurseForge 'Battle.net'; do
+			grep -Fq "$name" "$root/list"
+		done
+		grep -q 'finish setup' "$root/list"
+		for cask in battle-net curseforge steam; do
+			grep -Eq "^cask \"$cask\"( |$)" "$root/packages"
+		done
 	else
+		if grep -Eq '^cask "(steam|curseforge|battle-net)"' "$root/packages"; then exit 1; fi
 		grep -Fxq 'install 640199958 497799835' "$TEST_LOG"
-		if grep -Eq 'Battle.net|Fizzwick|RocketSim|Spark Desktop|BrightIntosh' "$root/list"; then exit 1; fi
+		if grep -Eq 'Steam|CurseForge|Battle.net|Fizzwick|RocketSim|Spark Desktop|BrightIntosh' "$root/list"; then exit 1; fi
 	fi
 done
 if [[ "$(uname -s)" == Darwin ]]; then

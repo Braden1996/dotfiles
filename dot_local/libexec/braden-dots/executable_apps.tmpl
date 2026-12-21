@@ -36,6 +36,10 @@ done
 check_app "App Store" "BrightIntosh" "BrightIntosh.app" 6452471855
 check_app "App Store" "RocketSim" "RocketSim.app" 1504940162
 check_app "App Store" "Spark Desktop" "Spark Desktop.app" 6445813049
+# A cask receipt can exist even if the Battle.net installer was closed early.
+check_app "Homebrew" "Steam" "Steam.app"
+check_app "Homebrew" "CurseForge" "CurseForge.app"
+check_app "Installer" "Battle.net (finish setup in /Applications)" "Battle.net.app"
 check_app "Battle.net" "Warcraft III" "Warcraft III/Warcraft III Launcher.app"
 check_app "Battle.net" "World of Warcraft" "World of Warcraft/World of Warcraft Launcher.app"
 check_app "Manual" "Fizzwick’s Compass" "Fizzwick’s Compass.app"

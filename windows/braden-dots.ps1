@@ -44,22 +44,42 @@ if ($Action -eq 'plan') { $ids; return }
 
 if (!(Get-Command winget -ErrorAction SilentlyContinue)) { throw 'Install or update App Installer from Microsoft Store, then reopen PowerShell.' }
 $apply = $Action -in 'apply','init'
+# Battle.net requires an explicit installation path. Some WinGet versions
+# register the launcher separately from the setup package.
+$battlePath = $null
+if ($ids -contains 'Blizzard.BattleNet') {
+    $programs = ${env:ProgramFiles(x86)}
+    if (!$programs) { $programs = $env:ProgramFiles }
+    $battlePath = Join-Path $programs 'Battle.net'
+}
+function Test-PackageInstalled([string]$PackageId) {
+    winget list --id $PackageId --exact --source winget | Out-Null
+    $code = $LASTEXITCODE
+    if ($code -eq 0) { return $true }
+    # Only APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND means missing.
+    if ($code -ne -1978335212) { throw "WinGet lookup for $PackageId failed ($code). Check winget source list." }
+    if ($PackageId -eq 'Blizzard.BattleNet') {
+        return Test-Path -LiteralPath (Join-Path $battlePath 'Battle.net Launcher.exe') -PathType Leaf
+    }
+    return $false
+}
 $failed = @()
 foreach ($id in $ids) {
-    $matchArgs = @('--id', $id, '--exact', '--source', 'winget')
-    winget list @matchArgs | Out-Null
-    $code = $LASTEXITCODE
-    if ($code -eq 0) { Write-Host "[ok] $id"; continue }
-    # Only APPINSTALLER_CLI_ERROR_NO_APPLICATIONS_FOUND means missing.
-    if ($code -ne -1978335212) { throw "WinGet lookup for $id failed ($code). Check winget source list." }
+    if (Test-PackageInstalled $id) { Write-Host "[ok] $id"; continue }
     if (!$apply) {
         Write-Host "[missing] $id"
         $failed += $id
         continue
     }
     Write-Host "[install] $id"
-    winget install @matchArgs --no-upgrade
-    if ($LASTEXITCODE -ne 0) { $failed += $id }
+    $installArgs = @('--id', $id, '--exact', '--source', 'winget', '--no-upgrade')
+    if ($id -eq 'Blizzard.BattleNet') { $installArgs += @('--location', $battlePath) }
+    winget install @installArgs
+    if ($LASTEXITCODE -ne 0) { $failed += $id; continue }
+    if (!(Test-PackageInstalled $id)) {
+        Write-Warning "WinGet did not find $id after installation. Finish any open installer and retry."
+        $failed += $id
+    }
 }
 if ($failed.Count) { throw "Check these packages and rerun the command: $($failed -join ', ')" }
 if ($Action -eq 'init') {
@@ -108,5 +128,5 @@ if ($Action -eq 'doctor') {
 }
 if ($apply) {
     Write-Host 'Open 1Password and enable CLI integration for the intended account. Reopen PowerShell and run doctor.'
-    if ($Machine -ne 'work') { Write-Host 'Open Battle.net to select games and library locations.' }
+    if ($Machine -ne 'work') { Write-Host 'Sign in to Steam and Battle.net. Install your games, then open CurseForge to find them.' }
 }

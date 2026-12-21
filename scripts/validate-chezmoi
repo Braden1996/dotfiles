@@ -414,9 +414,9 @@ if grep -q '^cask "ghostty"' "$brewfile"; then
 	echo "Ghostty must not be installed by default" >&2
 	exit 1
 fi
-for cask in battle-net discord mullvad-vpn signal steam; do
+for cask in battle-net curseforge discord mullvad-vpn signal steam; do
 	if [[ "$profile" == personal ]]; then
-		grep -Fxq "cask \"$cask\"" "$brewfile"
+		grep -Eq "^cask \"$cask\"( |$)" "$brewfile"
 	elif grep -Fq "cask \"$cask\"" "$brewfile"; then
 		echo "Unexpected personal app on work profile: $cask" >&2
 		exit 1
