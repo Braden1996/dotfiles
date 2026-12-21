@@ -9,8 +9,11 @@ Keep secrets in 1Password. Never print or commit keys, tokens or secret values.
 
 When braden-dots is available, check the GitHub account before writing to GitHub.
 Run `braden-dots identity status --repo . --json` and use the SSH host it reports.
-If keys are missing, run `braden-dots identity ensure` and check again.
+Git reloads expired SSH keys automatically. If keys are still missing, run
+`braden-dots identity ensure` and check again. Do not chmod the public keys
+or disable signing.
 Use `braden-dots identity gh --repo . -- <args>` for GitHub commands.
+For CI, use `gh run list --branch <branch>` through that wrapper.
 If the account is unclear, stop and ask. Get approval before granting access,
 creating tokens or authorising SSO.
 

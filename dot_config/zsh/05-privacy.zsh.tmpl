@@ -1,4 +1,0 @@
-# Generated from the privacyEnv map in .chezmoidata.toml. Grok is personal-only.
-{{ range $name, $value := .privacyEnv }}{{ if or (ne $name "GROK_TELEMETRY_ENABLED") (eq $.machineType "personal") }}export {{ $name }}={{ $value | quote }}
-{{ end }}
-{{ end }}

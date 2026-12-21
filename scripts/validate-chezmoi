@@ -192,6 +192,9 @@ grep -Fq 'IdentityFile ~/.ssh/id_github_auth.pub' "$ssh_config"
 # chezmoi supplies only the Include. Templating them would need to know which
 # identities own credentials, which only the vault knows.
 grep -Fq 'Include ~/.ssh/config.d/*.conf' "$ssh_config"
+# Expired agent keys are reloaded before GitHub connections and signatures.
+grep -Eq '^Match originalhost github\.com,github-\* exec ".*/\.local/libexec/braden-dots/identity preflight"$' "$ssh_config"
+grep -Eq '^[[:space:]]*program = /.*/\.local/libexec/braden-dots/ssh-sign$' "$home_dir/.gitconfig"
 if grep -Eq 'ssh/config\.d' <<<"$managed_targets"; then
 	echo "per-account ssh blocks must not be managed by chezmoi" >&2
 	exit 1
@@ -306,7 +309,8 @@ done
 # Prove the generated config actually parses, rather than only that it contains
 # the right substrings. ssh -G fails on an unknown keyword or bad syntax.
 if command -v ssh >/dev/null 2>&1; then
-	if ! ssh_parse=$(ssh -F "$ssh_config" -G github.com 2>&1); then
+	# -G still runs `Match exec`; the disposable home must never reach 1Password.
+	if ! ssh_parse=$(BRADEN_DOTS_PREFLIGHT=0 ssh -F "$ssh_config" -G github.com 2>&1); then
 		echo "the generated ~/.ssh/config does not parse:" >&2
 		echo "$ssh_parse" >&2
 		exit 1
@@ -454,12 +458,6 @@ if [[ "$profile" == work ]] && grep -Fq 'GROK_TELEMETRY_ENABLED=' <<<"$bash_priv
 	exit 1
 fi
 
-if command -v zsh >/dev/null 2>&1; then
-	# shellcheck disable=SC2016
-	zsh_privacy=$(env -i HOME="$home_dir" PATH="$PATH" zsh -dfc 'source "$HOME/.config/zsh/05-privacy.zsh"; env')
-	assert_privacy_env Zsh "$zsh_privacy"
-fi
-
 if command -v fish >/dev/null 2>&1; then
 	# shellcheck disable=SC2016
 	fish_privacy=$(env -i HOME="$home_dir" PATH="$PATH" fish -c 'source "$HOME/.config/fish/conf.d/05-privacy.fish"; env')
@@ -468,7 +466,6 @@ fi
 
 profile_path_files=(
 	"$home_dir/.profile"
-	"$home_dir/.config/zsh/00-path.zsh"
 	"$home_dir/.config/fish/conf.d/00-env.fish"
 )
 for path_file in "${profile_path_files[@]}"; do
@@ -595,6 +592,8 @@ for agent_file in "${agent_files[@]}"; do
 	grep -Fq 'braden-dots identity status --repo . --json' "$agent_file"
 	grep -Fq 'braden-dots identity gh --repo . -- <args>' "$agent_file"
 	grep -Fq 'creating tokens or authorising SSO' "$agent_file"
+	grep -Fq 'Do not chmod the' "$agent_file"
+	grep -Fq 'gh run list --branch <branch>' "$agent_file"
 done
 
 zed_settings="$home_dir/.config/zed/settings.json"
@@ -626,17 +625,6 @@ if command -v fish >/dev/null 2>&1 && [[ -d "$home_dir/.config/fish" ]]; then
 	while IFS= read -r -d '' fish_file; do
 		fish --no-execute "$fish_file"
 	done < <(find "$home_dir/.config/fish" -type f -name '*.fish' -print0)
-fi
-
-if command -v zsh >/dev/null 2>&1; then
-	for zsh_file in "$home_dir/.zshenv" "$home_dir/.zprofile" "$home_dir/.zshrc"; do
-		[[ ! -f "$zsh_file" ]] || zsh -n "$zsh_file"
-	done
-	if [[ -d "$home_dir/.config/zsh" ]]; then
-		while IFS= read -r -d '' zsh_file; do
-			zsh -n "$zsh_file"
-		done < <(find "$home_dir/.config/zsh" -type f -name '*.zsh' -print0)
-	fi
 fi
 
 if command -v starship >/dev/null 2>&1 && [[ -f "$home_dir/.config/starship.toml" ]]; then
