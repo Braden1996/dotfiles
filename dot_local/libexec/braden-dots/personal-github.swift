@@ -1,5 +1,6 @@
 // Work Macs only. The unattended work service account must have no access
 // to the separate personal vault. Never hand its bootstrap token to a client.
+import AppKit
 import CryptoKit
 import Darwin
 import Foundation
@@ -145,14 +146,40 @@ func readEnrollment(_ machine: String) throws -> Enrollment {
     return saved
 }
 
-func enroll(_ machine: String, _ id: String) throws {
-    guard id.range(of: "^[a-z0-9]{26}$", options: .regularExpression) != nil else { throw Failure.invalid }
+// Read the bootstrap credential only from the hidden terminal prompt. Clipboard
+// cleanup is best effort and never supplies a credential to the helper.
+func clearMatchingCopy(_ token: String, from board: NSPasteboard) -> Bool {
+    let version = board.changeCount
+    guard !token.isEmpty, board.string(forType: .string) == token,
+          board.changeCount == version else { return false }
+    board.clearContents()
+    return true
+}
+
+func isServiceCredential(_ token: String) -> Bool {
+    token.hasPrefix("ops_") && token.count > 4 && !token.contains(where: { $0.isWhitespace })
+}
+
+func readServiceToken() throws -> String {
     var buffer = [CChar](repeating: 0, count: 8192)
     defer { buffer.withUnsafeMutableBytes { _ = memset_s($0.baseAddress!, $0.count, 0, $0.count) } }
     guard readpassphrase("Dedicated personal vault service token: ", &buffer, buffer.count,
                          RPP_REQUIRE_TTY) != nil else { throw Failure.invalid }
     let token = String(cString: buffer)
-    guard token.hasPrefix("ops_") else { throw Failure.invalid }
+    guard isServiceCredential(token) else {
+        fputs("Expected the service account credential. Open the share link in a browser only.\n", stderr)
+        throw Failure.invalid
+    }
+    if !clearMatchingCopy(token, from: .general) {
+        fputs("Clipboard unchanged. Clear any copied credential and clipboard history.\n", stderr)
+    }
+    return token
+}
+
+func enroll(_ machine: String, _ id: String) throws {
+    guard id.range(of: "^[a-z0-9]{26}$", options: .regularExpression) != nil else { throw Failure.invalid }
+    _ = try Enrollment.context()
+    let token = try readServiceToken()
     let vault = Vault(machine: machine, id: id, token: token)
     struct ListedVault: Decodable { let id: String }
     let visible = try JSONDecoder().decode([ListedVault].self, from:
@@ -349,6 +376,18 @@ func main() throws {
 }
 
 #if LEASE_TEST
+// Never read or modify the user's real clipboard in tests.
+precondition(!isServiceCredential("https://example.invalid/share"))
+precondition(!isServiceCredential("ops_"))
+precondition(!isServiceCredential("ops_a b"))
+precondition(isServiceCredential("ops_fixture"))
+let board = NSPasteboard.withUniqueName()
+defer { board.releaseGlobally() }
+precondition(board.setString("fixture", forType: .string))
+precondition(!clearMatchingCopy("different", from: board))
+precondition(board.string(forType: .string) == "fixture")
+precondition(clearMatchingCopy("fixture", from: board))
+precondition(board.string(forType: .string) == nil)
 let startTime: UInt64 = 123456789
 let testLease = Lease(start: startTime)
 precondition(testLease.remaining(startTime) == 32400)

@@ -906,7 +906,13 @@ cmd_personal_setup() {
   fi
   check_personal_vault "$target" || return 1
   note "Enroll $MACHINE for personal GitHub with Touch ID."
-  note "Use the separate service account from a trusted device. Never enter the ordinary Work token here."
+  note "Wait for the hidden service token prompt before sharing. On your phone, find this private 1Password item:"
+  note "  Service Account Auth Token: Personal GitHub - $MACHINE - Touch ID"
+  note "Choose Share, restrict it to your verified email, select one view and the shortest expiry."
+  note "AirDrop the link to this Mac if allowed. Verify your email in the browser without signing in."
+  note "Pause clipboard history first. Copy only the credential and close the shared page."
+  note "Paste only at that prompt, then approve Touch ID. Setup tries to clear a matching clipboard entry."
+  note "Never paste the share link, a GitHub token or the ordinary Work token here."
   personal_gate enroll "$target" || return 1
   # Retire old copies from the ordinary agent before sync replaces the
   # public halves. Leave work authentication and signing keys loaded.
@@ -2718,7 +2724,9 @@ cmd_store_token() {
     return 1
   fi
 
-  note "Paste the 1Password service account token when prompted."
+  note "This login Keychain entry is for the ordinary work vault '$VAULT' only."
+  note "Never enter the separate Personal GitHub Touch ID token here."
+  note "Paste the work service account token when prompted."
   note "It is not echoed, and never appears in argv, ps output or shell history."
   # -w LAST and with no value makes security prompt on the terminal, which is
   # the only form that keeps the token out of the process list.

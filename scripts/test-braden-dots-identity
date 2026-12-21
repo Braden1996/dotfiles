@@ -1739,10 +1739,15 @@ GATE
 		fail "work vault access overlaps personal vault"
 	fi
 	[[ ! -e "$FAKE_STATE/requests" ]] || fail "enrollment before vault separation"
-	run_helper "$work_mac" setup >/dev/null
+	run_helper "$work_mac" setup >"$FAKE_STATE/first-init"
 	assert_contains "$FAKE_STATE/requests" enroll "setup should discover the machine-specific vault"
+	assert_contains "$FAKE_STATE/first-init" "Service Account Auth Token: Personal GitHub - ci-work - Touch ID" "show the machine's exact bootstrap item"
+	assert_contains "$FAKE_STATE/first-init" "one view" "limit the handoff to a single view"
+	assert_contains "$FAKE_STATE/first-init" "AirDrop" "describe the phone handoff"
+	assert_not_contains "$FAKE_STATE/op-calls" "item share" "setup must never generate a share link"
 	: >"$FAKE_STATE/requests"
-	run_helper "$work_mac" setup >/dev/null
+	run_helper "$work_mac" setup >"$FAKE_STATE/repeat-init"
+	assert_not_contains "$FAKE_STATE/repeat-init" "AirDrop" "skip the handoff once enrolled"
 	if FAKE_PERSONAL_VAULT=wrong run_helper "$work_mac" setup >/dev/null 2>&1; then
 		fail "changed enrollment must be reviewed"
 	fi

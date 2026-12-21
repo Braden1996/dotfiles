@@ -83,7 +83,10 @@ keys, work API token and the non-secret `Git Identity (personal)` routing
 metadata in the work vault. Create a second vault just for this work Mac’s
 personal GitHub credentials. Give a separate read-only service account access
 to just that vault. The ordinary work service account must have no access to
-it. Keep the second service account token in 1Password on a trusted device.
+it. On a trusted device, save the second service account token in a private
+1Password item named `Service Account Auth Token: Personal GitHub - <machine> - Touch ID`.
+Replace `<machine>` with the work Mac’s configured name. Keep this item limited
+to the dedicated credential and non-secret labels.
 
 For an existing setup, run `braden-dots identity unload` on the work Mac
 before migration. On the trusted device move the three work-Mac-specific
@@ -125,10 +128,30 @@ chezmoi git -- pull --ff-only https://github.com/Braden1996/dotfiles.git master
 braden-dots apply
 ```
 
-Run `braden-dots init` in Terminal. It finds the separate vault ID for this
-machine. Enter its service account token once at the hidden enrollment
-prompt from a trusted device and approve Touch ID. Keep it out of the work
-vault, normal Keychain entry, shell environment and command arguments.
+### Transfer the service credential
+
+Run `braden-dots init` in Terminal on the work Mac. It discovers the separate
+vault ID and shows the item name. Wait for the hidden prompt before sharing.
+
+1. On your phone or trusted Mac, open that item in 1Password. Check it
+   contains only the dedicated service credential and safe metadata.
+   [Share a copy](https://support.1password.com/share-items/) with your own
+   email address. Choose one view and the shortest available expiry.
+2. If allowed, use **Share Link → AirDrop** to the work Mac. Verify the
+   recipient device before sending. If AirDrop is blocked, use an approved
+   channel for the restricted link. Verify your email using the code from
+   your phone. No personal 1Password or GitHub sign-in is needed on the Mac.
+3. Pause clipboard history before copying. Copy only the credential from
+   the shared page, close it and paste at the hidden prompt. Press Return
+   and approve Touch ID. The helper checks the vault scope and tries to
+   clear the clipboard if it still matches. It cannot erase clipboard
+   history. Delete the link in 1Password’s sharing history if still active.
+
+The single view limits the link. Anyone who kept the credential can reuse
+it independently of Touch ID. If exposed, revoke the service account and
+re-enroll with a replacement. Keep it out of the work vault, the ordinary
+work Keychain entry, shell commands and environment variables.
+
 The approval starts the first session. Setup skips enrollment on subsequent
 runs. If the routing note lacks the ID, run
 `braden-dots identity personal-setup 'replace-with-separate-vault-id'`

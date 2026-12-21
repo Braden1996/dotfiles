@@ -30,7 +30,7 @@ Open a new terminal window. Press Tab on an empty line to open Yazi, or after ty
 Follow just your profile.
 
 - **Personal** — Unlock 1Password and enable **Settings → Developer → Integrate with 1Password CLI**. Use a writable vault. Run the commands below with the GitHub login from step 2.
-- **Work** — Run `braden-dots identity store-token`. Paste the work service account token at the hidden prompt. Skip the personal login commands. For personal GitHub access, [prepare the separate vault](docs/credentials.md#personal-github-on-a-work-mac) on a trusted device. Init reads its ID from the work routing note and prompts for the separate service credential and Touch ID. Each approval lasts nine hours.
+- **Work** — Run `braden-dots identity store-token`. Paste the work service account token at the hidden prompt. Skip the personal login commands. For personal GitHub access, [prepare the separate vault](docs/credentials.md#personal-github-on-a-work-mac) on a trusted device. Init finds its ID in the work routing note and guides you through a [one-view handoff from your phone](docs/credentials.md#transfer-the-service-credential) and Touch ID. Each approval lasts nine hours.
 
 ```sh
 op whoami
