@@ -1,4 +1,4 @@
-# Node supports Flow Icons and shell helpers outside a project.
+# Fallback runtimes for shell and editor helpers. Projects can pin their own versions.
 
 [settings]
 idiomatic_version_file_enable_tools = ["node", "python", "ruby", "npm"]
@@ -7,3 +7,4 @@ use_versions_host_track = false
 
 [tools]
 node = "22"
+python = "3.14.4"

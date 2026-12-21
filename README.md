@@ -90,7 +90,7 @@ On Mac, preview upgrades with `braden-dots update --check`. Run `braden-dots upd
 
 ## Project tools
 
-Use the repo's lockfiles and setup commands. For a trusted mise project, run `mise install` from its root. Keep JavaScript tools in the workspace and Python packages in a local virtual environment. Node 22 is the Mac fallback for shell and editor helpers.
+Use the repo's lockfiles and setup commands. For a trusted mise project, run `mise install` from its root. Keep JavaScript tools in the workspace and Python packages in a local virtual environment. Node 22 and Python 3.14 are the Mac fallbacks for shell and editor helpers.
 
 Edit [shared agent instructions](.chezmoitemplates/agent-guidance.md.tmpl) once. Setup copies them to the home folder and supported coding tools. Each repo can add its own instructions.
 
@@ -105,7 +105,7 @@ Edit [shared agent instructions](.chezmoitemplates/agent-guidance.md.tmpl) once.
 | Homebrew casks · both | `1password`, `1password-cli`, `blender`, `claude`, `cursor`, `font-atkinson-hyperlegible`, `font-fira-code-nerd-font`, `google-chrome`, `grok-bot`, `linear`, `notion`, `orbstack`, `raycast`, `rex-app`, `setapp`, `slack`, `t3-code`, `thebrowsercompany-dia`, `zed` |
 | Homebrew · personal only | `battle-net`, `discord`, `mullvad-vpn`, `signal`, `steam` |
 | Homebrew · work only | — |
-| mise runtimes · both | `node 22` |
+| mise runtimes · both | `node 22`, `python 3.14.4` |
 
 Extensions/plugins: [Cursor](dot_config/cursor/extensions.txt) 18 · [Neovim](dot_config/nvim/lazy-lock.json) 46
 <!-- /generated:software -->
