@@ -31,6 +31,12 @@ Paste the result at the hidden prompt. The helper verifies the login and
 pipes the item to 1Password. It keeps existing items and never creates a
 token without confirmation during init.
 
+A personal Mac requests the `pr-maintainer` profile for its own token, so `gh`
+can open pull requests and edit issues. Pass `--profile ci-reader` to
+`token-setup` for read access only. Setup never changes an existing token.
+To upgrade one, edit its permissions on GitHub. The token value stays the same,
+so 1Password needs no change.
+
 To finish later, run `braden-dots identity token-setup --repo .` in the
 repository. Interactive `braden-dots doctor` checks dotfiles API access too.
 A read check covers the account, repository, Actions and pull requests.
@@ -248,10 +254,13 @@ profiles skip this setup.
   `identity sync` and `identity unload` remove entries left by older releases.
   Missing, revoked or mismatched credentials stop the command.
 * **Renewal** — Mac calls warn within 14 days of the item’s recorded expiry.
-  The default `ci-reader` profile requests read access to Actions, contents,
-  pull requests and statuses. `--expires-in DAYS` customizes the requested
-  lifetime. Use `--profile pr-maintainer` only when issue and PR writes are
-  approved. If you change the date on GitHub, update the expiry in 1Password.
+  The `ci-reader` profile requests read access to Actions, contents, pull
+  requests and statuses. `pr-maintainer` adds issue and pull request writes.
+  A personal Mac’s own token defaults to `pr-maintainer`. Tokens provisioned
+  for any other machine default to `ci-reader`. Pass `--profile pr-maintainer`
+  for those only when the writes are approved. `--expires-in DAYS` customizes
+  the requested lifetime. If you change the date on GitHub, update the expiry
+  in 1Password.
   From any trusted device signed into GitHub, regenerate or replace the
   token and update the concealed `credential` and expiry in the same API
   Credential item. The next command reads the replacement. A read-only

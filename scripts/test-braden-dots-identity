@@ -828,7 +828,11 @@ test_scoped_token_provision_and_idempotence() {
 			--github-user Braden1996 \
 			--target Braden1996/dotfiles \
 			--no-open \
-			--yes >/dev/null
+			--yes >"$FAKE_STATE/message" 2>&1
+	assert_contains "$FAKE_STATE/message" "365 days (ci-reader)" \
+		"a token for another machine should default to read access"
+	assert_not_contains "$FAKE_STATE/message" "=write" \
+		"another machine must not get write access by default"
 
 	assert_eq 1 \
 		"$(item_count "GitHub Machine PAT (ci-work personal)" "Target<>Vault")" \
@@ -892,8 +896,16 @@ test_machine_token_setup() {
 	if run_helper "$personal_helper" token-setup --repo "$repo" </dev/null >"$FAKE_STATE/message" 2>&1; then
 		fail "personal provisioning needs explicit consent"
 	fi
-	assert_contains "$FAKE_STATE/message" "365 days (ci-reader)" "default should request read access"
-	assert_not_contains "$FAKE_STATE/message" "=write" "default must be read-only"
+	assert_contains "$FAKE_STATE/message" "365 days (pr-maintainer)" \
+		"a personal Mac's own token should default to pull request access"
+	assert_contains "$FAKE_STATE/message" "pull_requests=write" \
+		"a personal Mac's own token should request pull request writes"
+	if run_helper "$personal_helper" token-setup --repo "$repo" --profile ci-reader \
+		</dev/null >"$FAKE_STATE/message" 2>&1; then
+		fail "an explicit profile still needs consent"
+	fi
+	assert_contains "$FAKE_STATE/message" "365 days (ci-reader)" "an explicit profile should win"
+	assert_not_contains "$FAKE_STATE/message" "=write" "ci-reader must stay read-only"
 	seed_item default-token "API Credential" \
 		"GitHub Machine PAT (ci-personal)" "Configured Vault" \
 		"" "" "" "default-account" "fixture-default-correct"

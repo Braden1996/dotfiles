@@ -86,6 +86,8 @@ Commands:
                           --target <owner/repo> [--vault <vault>]
                           [--profile ci-reader|pr-maintainer] [--expires-in <days>]
                           [--no-open] [--yes]
+                The default is pr-maintainer for this machine if it is personal,
+                and ci-reader for any other machine
 {{- if and (eq .chezmoi.os "darwin") (eq $backend "service-account") }}
   personal-setup [VAULT_ID] Enroll this Mac's separate personal vault
   personal-status           Check the Touch ID window without unlocking
@@ -1572,6 +1574,16 @@ token_profile_query() {
   esac
 }
 
+# A personal Mac may write pull requests with its own token. Tokens prepared
+# here for any other machine stay read-only unless a profile is named.
+default_token_profile() {
+  if [[ "$MACHINE_TYPE" == personal && "$1" == "$MACHINE" ]]; then
+    printf '%s' pr-maintainer
+  else
+    printf '%s' ci-reader
+  fi
+}
+
 open_token_url() {
   local url="$1"
   if command -v open >/dev/null 2>&1; then
@@ -1881,8 +1893,9 @@ cmd_provision_token() {
   fi
 
   local slug="" vault="$VAULT" github_user="" target=""
-  local profile=ci-reader expires_in=365 no_open=0 confirmed=0
+  local profile expires_in=365 no_open=0 confirmed=0
   local identity_set=0 vault_set=0 user_set=0 target_set=0
+  profile="$(default_token_profile "$machine")"
   while (($# > 0)); do
     case "$1" in
       --identity)
@@ -2925,7 +2938,8 @@ cmd_token() {
 # Resolve the same SSH route as gh. Only a trusted desktop may open the
 # token form. A scoped login must be selected explicitly when provisioning.
 cmd_token_setup() {
-  local repo=. profile=ci-reader target
+  local repo=. profile target
+  profile="$(default_token_profile "$MACHINE")"
   while (($#)); do
     case "$1" in
       --repo|--profile)
