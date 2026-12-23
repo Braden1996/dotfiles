@@ -458,12 +458,22 @@ for cask in battle-net curseforge discord mullvad-vpn signal steam; do
 done
 
 privacy_expected=(
+	"ASTRO_TELEMETRY_DISABLED=1"
 	"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"
+	"DOTNET_CLI_TELEMETRY_OPTOUT=1"
 	"DO_NOT_TRACK=1"
+	"EXPO_NO_TELEMETRY=1"
 	"GH_TELEMETRY=0"
 	"GRAPHITE_DISABLE_TELEMETRY=1"
+	"HF_HUB_DISABLE_TELEMETRY=1"
 	"HOMEBREW_NO_ANALYTICS=1"
+	"NEXT_TELEMETRY_DISABLED=1"
+	"NUXT_TELEMETRY_DISABLED=1"
 	"SST_TELEMETRY_DISABLED=1"
+	"STORYBOOK_DISABLE_TELEMETRY=1"
+	"TURBO_TELEMETRY_DISABLED=1"
+	"VERCEL_TELEMETRY_DISABLED=1"
+	"WRANGLER_SEND_METRICS=false"
 	"YARN_ENABLE_TELEMETRY=0"
 )
 if [[ "$profile" == personal ]]; then
@@ -607,6 +617,11 @@ elif [[ -e "$grok_config" ]]; then
 	echo "work profile retained a Grok config" >&2
 	exit 1
 fi
+
+codex_config="$home_dir/.codex/config.toml"
+grep -Fxq '[analytics]' "$codex_config"
+grep -Fxq 'enabled = false' "$codex_config"
+grep -Fxq 'mac-menu-bar-enabled = false' "$codex_config"
 
 agent_files=(
 	"$home_dir/AGENTS.md"

@@ -82,4 +82,56 @@ SH
 	grep -Fxq -- '--install-extension other.extension' "$TEST_LOG"
 	[[ $(grep -c '^--install-extension' "$TEST_LOG") == 2 ]]
 fi
+# Apps own these files. Patches must keep unrelated bytes and settle in one pass.
+patch_file() {
+	"$cm" execute-template --config "$root/config.toml" --destination "$HOME" \
+		--source "$repo" --no-tty --with-stdin --file "$1" <"$2"
+}
+grok="private_Library/private_Application Support/private_Grok Bot/modify_private_spotlight-settings.json"
+codex=dot_codex/modify_private_config.toml
+: >"$root/empty"
+printf '{"version":1,"showsMenuBarItem":true,"lastBotId":"a"}' >"$root/grok-on"
+printf '{"version":1,"lastBotId":"a"}' >"$root/grok-unset"
+printf '# note\nmodel = "x"\n\n[desktop]\nother = "y"\n\n[projects."/a.b"]\ntrust = "t"\n' >"$root/codex-plain"
+printf '[analytics]\nenabled = true\n' >"$root/codex-on"
+[[ $(patch_file "$grok" "$root/grok-on") == '{"version":1,"showsMenuBarItem":false,"lastBotId":"a"}' ]]
+[[ $(patch_file "$grok" "$root/grok-unset" | jq -c .showsMenuBarItem) == false ]]
+[[ $(patch_file "$codex" "$root/codex-plain" | grep -vE '^(mac-menu-bar-enabled = false|\[analytics\]|enabled = false|)$') == "$(grep . "$root/codex-plain")" ]]
+patch_file "$codex" "$root/codex-plain" | grep -A1 -Fx '[desktop]' | grep -Fxq 'mac-menu-bar-enabled = false'
+patch_file "$codex" "$root/codex-on" | grep -Eq '^ *enabled = false$'
+for fixture in empty grok-on grok-unset; do
+	patch_file "$grok" "$root/$fixture" >"$root/once"
+	jq -e '.showsMenuBarItem == false' "$root/once" >/dev/null
+	patch_file "$grok" "$root/once" | cmp - "$root/once"
+done
+for fixture in empty codex-plain codex-on; do
+	patch_file "$codex" "$root/$fixture" >"$root/once"
+	patch_file "$codex" "$root/once" | cmp - "$root/once"
+done
+
+# A second run must not write preferences that already match.
+cat >"$root/bin/defaults" <<'SH'
+#!/bin/bash
+store="$TEST_LOG.defaults/$2.$3"
+mkdir -p "$TEST_LOG.defaults"
+if [[ $1 == read ]]; then
+  cat "$store" 2>/dev/null
+elif [[ $4 == -data ]]; then
+  echo "write $2 $3" >>"$TEST_LOG"
+  echo "{length = 5, bytes = 0x$5}" >"$store"
+else
+  echo "write $2 $3" >>"$TEST_LOG"
+  [[ $5 == true ]] && echo 1 >"$store" || echo 0 >"$store"
+fi
+SH
+chmod +x "$root/bin/defaults"
+if [[ "$(uname -s)" == Darwin ]]; then
+	render run_onchange_after_21-app-preferences.sh.tmpl preferences
+	: >"$TEST_LOG"
+	PATH="$root/bin:/usr/bin:/bin" bash "$root/preferences" >/dev/null
+	[[ $(grep -c '^write' "$TEST_LOG") == 7 ]]
+	: >"$TEST_LOG"
+	PATH="$root/bin:/usr/bin:/bin" bash "$root/preferences" >/dev/null
+	[[ ! -s "$TEST_LOG" ]]
+fi
 echo "Mac setup tests passed."

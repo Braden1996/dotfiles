@@ -1,0 +1,31 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /* Codex and the ChatGPT app rewrite this file. Set only these keys and
+       leave the rest byte-for-byte, so app edits never look like drift. */ -}}
+{{- $out := .chezmoi.stdin -}}
+{{- $wanted := list
+      (dict "table" "analytics" "key" "enabled")
+      (dict "table" "desktop" "key" "mac-menu-bar-enabled") -}}
+{{- range $wanted -}}
+{{-   $config := dict -}}
+{{-   if trim $out }}{{ $config = fromToml $out }}{{ end -}}
+{{-   $table := default (dict) (get $config .table) -}}
+{{-   $header := printf "(?m)^\\[%s\\][ \\t]*$" .table -}}
+{{-   if hasKey $table .key -}}
+{{-     if ne (toString (get $table .key)) "false" -}}
+{{-       $_ := set $table .key false -}}
+{{-       $_ := set $config .table $table -}}
+{{-       $out = toToml $config -}}
+{{-     end -}}
+{{-   else if regexMatch $header $out -}}
+{{-     $out = regexReplaceAll $header $out (printf "[%s]\n%s = false" .table .key) -}}
+{{-   else if hasKey $config .table -}}
+{{-     $_ := set $table .key false -}}
+{{-     $_ := set $config .table $table -}}
+{{-     $out = toToml $config -}}
+{{-   else -}}
+{{-     $prefix := "" -}}
+{{-     if trim $out }}{{ $prefix = printf "%s\n\n" (trimSuffix "\n" $out) }}{{ end -}}
+{{-     $out = printf "%s[%s]\n%s = false\n" $prefix .table .key -}}
+{{-   end -}}
+{{- end -}}
+{{- $out -}}

@@ -1,0 +1,52 @@
+{{- if eq .chezmoi.os "darwin" -}}
+#!/bin/bash
+set -euo pipefail
+
+# Keep companion apps out of the menu bar and turn off their optional tracking.
+# These run on both Mac profiles. Apps that are not installed yet pick the
+# values up on first launch. Grok Bot and ChatGPT use files, not defaults.
+write_app_default() {
+  local domain="$1"
+  local key="$2"
+  local type="$3"
+  local value="$4"
+  local expected="$value"
+  local current=""
+
+  case "$type" in
+    bool) if [[ "$value" == "true" ]]; then expected="1"; else expected="0"; fi ;;
+    data) ;;
+    *)
+      echo "Unsupported defaults type: $type" >&2
+      exit 1
+      ;;
+  esac
+
+  current="$(defaults read "$domain" "$key" 2>/dev/null || true)"
+  if [[ "$type" == "data" ]]; then
+    # defaults prints {length = 5, bytes = 0x...}. Compare only the hex.
+    current="$(sed -nE 's/.*bytes = 0x([0-9a-f]+).*/\1/p' <<<"$current")"
+  fi
+  if [[ "$current" == "$expected" ]]; then
+    return
+  fi
+
+  echo "Setting $domain $key -> $value"
+  defaults write "$domain" "$key" "-$type" "$value"
+}
+
+# Menu bar icons.
+write_app_default com.macpaw.CleanMyMac-setapp MenuAppEnabled bool false
+write_app_default com.setapp.DesktopClient EnableLauncher bool false
+write_app_default dev.kdrag0n.MacVirt global_showMenubarExtra bool false
+
+# Sip's floating side dock. Sip stores JSON as data: this is the text "false".
+write_app_default io.sipapp.Sip-setapp UserDefaults.Sip.DockVisible data 66616c7365
+
+# Tracking. SUSendProfileInfo is the system profile sent with update checks.
+write_app_default com.getcleanshot.app-setapp analyticsAllowed bool false
+write_app_default dev.kdrag0n.MacVirt SUSendProfileInfo bool false
+write_app_default com.apple.AdLib allowApplePersonalizedAdvertising bool false
+
+echo "App menu bar and privacy preferences are configured."
+{{ end -}}

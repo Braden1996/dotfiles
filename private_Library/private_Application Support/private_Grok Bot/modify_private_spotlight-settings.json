@@ -1,0 +1,13 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /* Grok Bot rewrites this file, so change one key and keep every other byte. */ -}}
+{{- $raw := .chezmoi.stdin -}}
+{{- if not (trim $raw) -}}
+{"version":1,"isEnabled":true,"shortcut":"Alt+Space","startsVoiceCall":false,"showsMenuBarItem":false}
+{{- else -}}
+{{- $settings := fromJson $raw -}}
+{{- if not (hasKey $settings "showsMenuBarItem") -}}
+{{- regexReplaceAll "^(\\s*\\{)" $raw "${1}\"showsMenuBarItem\":false," -}}
+{{- else -}}
+{{- regexReplaceAll "(\"showsMenuBarItem\"\\s*:\\s*)true" $raw "${1}false" -}}
+{{- end -}}
+{{- end -}}
