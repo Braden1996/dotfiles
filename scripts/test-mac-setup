@@ -129,7 +129,8 @@ if [[ "$(uname -s)" == Darwin ]]; then
 	render run_onchange_after_21-app-preferences.sh.tmpl preferences
 	: >"$TEST_LOG"
 	PATH="$root/bin:/usr/bin:/bin" bash "$root/preferences" >/dev/null
-	[[ $(grep -c '^write' "$TEST_LOG") == 7 ]]
+	[[ $(grep -c '^write' "$TEST_LOG") == 8 ]]
+	[[ $(cat "$TEST_LOG.defaults/com.getcleanshot.app-setapp.showMenuBarIcon") == 1 ]]
 	: >"$TEST_LOG"
 	PATH="$root/bin:/usr/bin:/bin" bash "$root/preferences" >/dev/null
 	[[ ! -s "$TEST_LOG" ]]

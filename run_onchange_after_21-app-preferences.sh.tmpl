@@ -40,6 +40,9 @@ write_app_default com.macpaw.CleanMyMac-setapp MenuAppEnabled bool false
 write_app_default com.setapp.DesktopClient EnableLauncher bool false
 write_app_default dev.kdrag0n.MacVirt global_showMenubarExtra bool false
 
+# Keep these two in the menu bar. Sip has no setting that hides its icon.
+write_app_default com.getcleanshot.app-setapp showMenuBarIcon bool true
+
 # Sip's floating side dock. Sip stores JSON as data: this is the text "false".
 write_app_default io.sipapp.Sip-setapp UserDefaults.Sip.DockVisible data 66616c7365
 

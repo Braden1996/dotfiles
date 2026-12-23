@@ -387,6 +387,16 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   check_app_off dev.kdrag0n.MacVirt SUSendProfileInfo "OrbStack system profile"
   check_app_off com.getcleanshot.app-setapp analyticsAllowed "CleanShot X analytics"
   check_app_off com.apple.AdLib allowApplePersonalizedAdvertising "Apple personalised advertising"
+  if [[ "$(defaults read com.getcleanshot.app-setapp showMenuBarIcon 2>/dev/null)" == "0" ]]; then
+    warn "CleanShot X menu bar icon is hidden; run: defaults write com.getcleanshot.app-setapp showMenuBarIcon -bool true"
+  else
+    pass "CleanShot X menu bar icon is kept"
+  fi
+  if pgrep -xq Sip; then
+    pass "Sip is running in the menu bar"
+  else
+    warn "Sip is not running, so its menu bar icon is missing"
+  fi
   diagnostics="/Library/Application Support/CrashReporter/DiagnosticMessagesHistory"
   for key in AutoSubmit ThirdPartyDataSubmit; do
     if [[ "$(defaults read "$diagnostics" "$key" 2>/dev/null)" == "1" ]]; then
