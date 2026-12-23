@@ -76,7 +76,7 @@
 	// ═══════════════════════════════════════════════════════════════════════════
 	// WORKBENCH: Appearance
 	// ═══════════════════════════════════════════════════════════════════════════
-	"workbench.colorTheme": "Default Dark+",
+	"workbench.colorTheme": "Catppuccin Mocha",
 	"workbench.editor.decorations.badges": true,
 	"workbench.editor.decorations.colors": true,
 	"workbench.editor.enablePreview": false,
@@ -99,7 +99,7 @@
 	// ═══════════════════════════════════════════════════════════════════════════
 	// WINDOW
 	// ═══════════════════════════════════════════════════════════════════════════
-	"window.autoDetectColorScheme": true,
+	"window.autoDetectColorScheme": false,
 	"window.titleBarStyle": "custom",
 
 	// ═══════════════════════════════════════════════════════════════════════════
@@ -264,5 +264,6 @@
 	"task.quickOpen.detail": false,
 	"gitlens.ai.model": "gitkraken",
 	"gitlens.ai.gitkraken.model": "gemini:gemini-2.0-flash",
-	"editor.screenReaderAnnounceInlineSuggestion": false
+	"editor.screenReaderAnnounceInlineSuggestion": false,
+	"claudeCode.preferredLocation": "panel"
 }
