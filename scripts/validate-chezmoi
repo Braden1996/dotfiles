@@ -441,7 +441,7 @@ fi
 
 grep -Eq '^cask "1password-cli"$' "$brewfile"
 grep -Eq '^cask "font-atkinson-hyperlegible"$' "$brewfile"
-for cask in 1password rex-app blender claude cursor google-chrome grok-bot linear notion orbstack raycast setapp slack t3-code thebrowsercompany-dia zed; do
+for cask in 1password antigravity-cli rex-app blender claude claude-code cursor google-chrome grok-bot linear notion orbstack raycast setapp slack t3-code thebrowsercompany-dia zed; do
 	grep -Eq "^cask \"$cask\"( |$)" "$brewfile"
 done
 if grep -q '^cask "ghostty"' "$brewfile"; then

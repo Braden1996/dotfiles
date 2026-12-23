@@ -176,7 +176,7 @@ The lists use the package names from the [Brewfile](dot_config/homebrew/Brewfile
 | Profile | Packages |
 | --- | --- |
 | Both · command line | `bat`, `chezmoi`, `eza`, `fish`, `fzf`, `gh`, `git`, `jq`, `mise`, `neovim`, `ripgrep`, `starship`, `yazi`, `zoxide` |
-| Both · apps and fonts | `1password`, `1password-cli`, `blender`, `claude`, `cursor`, `font-atkinson-hyperlegible`, `font-fira-code-nerd-font`, `google-chrome`, `grok-bot`, `linear`, `notion`, `orbstack`, `raycast`, `rex-app`, `setapp`, `slack`, `t3-code`, `thebrowsercompany-dia`, `zed` |
+| Both · apps and fonts | `1password`, `1password-cli`, `antigravity-cli`, `blender`, `claude`, `claude-code`, `cursor`, `font-atkinson-hyperlegible`, `font-fira-code-nerd-font`, `google-chrome`, `grok-bot`, `linear`, `notion`, `orbstack`, `raycast`, `rex-app`, `setapp`, `slack`, `t3-code`, `thebrowsercompany-dia`, `zed` |
 | Both · mise runtimes | `node 22`, `python 3.14.4` |
 | Personal only | `battle-net`, `curseforge`, `discord`, `mullvad-vpn`, `signal`, `steam` |
 | Work only | — |
