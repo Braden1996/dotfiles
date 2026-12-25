@@ -161,7 +161,7 @@ if grep -q 'includeIf' "$home_dir/.gitconfig"; then
 	exit 1
 fi
 grep -Fq 'path = ~/.config/git/identities.gitconfig' "$home_dir/.gitconfig"
-if [[ -e "$home_dir/.higher.gitconfig" || -e "$home_dir/.isembard.gitconfig" ]]; then
+if [[ -n "$(find "$home_dir" -maxdepth 1 -name '.*.gitconfig' -print -quit)" ]]; then
 	echo "per-identity gitconfig files must no longer be managed" >&2
 	exit 1
 fi
