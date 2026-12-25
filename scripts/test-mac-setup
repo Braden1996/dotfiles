@@ -151,4 +151,42 @@ if [[ "$(uname -s)" == Darwin ]]; then
 	PATH="$root/bin:/usr/bin:/bin" bash "$root/preferences" >/dev/null
 	[[ $(cat "$sensei") == edited ]]
 fi
+
+# Secure DNS is a starting value on personal Macs. Choices and open browsers stay.
+cat >"$root/bin/pgrep" <<'SH'
+#!/bin/bash
+[[ "$2" == "${OPEN_BROWSER:-}" ]]
+SH
+chmod +x "$root/bin/pgrep"
+if [[ "$(uname -s)" == Darwin ]]; then
+	chrome="$HOME/Library/Application Support/Google/Chrome/Local State"
+	dia="$HOME/Library/Application Support/Dia/User Data/Local State"
+	dns() {
+		render run_after_22-browser-secure-dns.sh.tmpl dns
+		PATH="$root/bin:$PATH" bash "$root/dns" >/dev/null 2>&1
+	}
+	printf '[data]\nmachineType = "personal"\n' >"$root/config.toml"
+	dns
+	[[ ! -e "$chrome" && ! -e "$dia" ]]
+	mkdir -p "${chrome%/*}" "${dia%/*}"
+	echo '{"browser":{"id":12345678901234567890},"os":"x"}' >"$chrome"
+	echo '{"dns_over_https":{"mode":"off"}}' >"$dia"
+	cp "$chrome" "$root/chrome-before"
+	cp "$dia" "$root/dia-before"
+	printf '[data]\nmachineType = "work"\n' >"$root/config.toml"
+	dns
+	[[ ! -s "$root/dns" ]]
+	printf '[data]\nmachineType = "personal"\n' >"$root/config.toml"
+	OPEN_BROWSER="Google Chrome" dns
+	cmp "$chrome" "$root/chrome-before"
+	dns
+	cmp "$dia" "$root/dia-before"
+	[[ $(cat "$chrome") == '{"browser":{"id":12345678901234567890},"os":"x","dns_over_https":{"mode":"secure","templates":"https://chrome.cloudflare-dns.com/dns-query"}}' ]]
+	cp "$chrome" "$root/chrome-once"
+	dns
+	cmp "$chrome" "$root/chrome-once"
+	# An empty script is not reported as drift.
+	[[ ! -s "$root/dns" ]]
+	[[ $(find "${chrome%/*}" -type f | wc -l) -eq 1 ]]
+fi
 echo "Mac setup tests passed."

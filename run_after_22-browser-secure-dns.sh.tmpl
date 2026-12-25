@@ -1,0 +1,48 @@
+{{- /*
+Start Chrome and Dia with secure DNS set to Cloudflare, the same values as
+Settings > Privacy and security > Security > Use secure DNS. A policy would lock
+the setting, so this seeds each browser's own file and never replaces a choice
+you have made. List only browsers that still need it: chezmoi ignores an empty
+script, so a finished Mac shows no drift. A browser creates its file the first
+time it opens.
+*/ -}}
+{{- $pending := list -}}
+{{- if and (eq .chezmoi.os "darwin") (eq .machineType "personal") -}}
+{{-   range $name, $dir := dict "Google Chrome" "Google/Chrome" "Dia" "Dia/User Data" -}}
+{{-     $state := joinPath $.chezmoi.homeDir "Library/Application Support" $dir "Local State" -}}
+{{-     if stat $state -}}
+{{-       if not (contains "\"dns_over_https\"" (include $state)) -}}
+{{-         $pending = append $pending (list $name $state) -}}
+{{-       end -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- if $pending -}}
+#!/bin/bash
+set -euo pipefail
+
+# Browsers rewrite this file when they quit, so skip one that is open.
+seed_secure_dns() {
+  local name="$1"
+  local state="$2"
+  local temp=""
+
+  if pgrep -x "$name" >/dev/null; then
+    echo "Quit $name, then run braden-dots apply to set its secure DNS to Cloudflare." >&2
+    return
+  fi
+
+  echo "Setting $name secure DNS -> Cloudflare"
+  temp="$(mktemp "$state.XXXXXX")"
+  if jq -c '.dns_over_https = {mode: "secure", templates: "https://chrome.cloudflare-dns.com/dns-query"}' "$state" >"$temp"; then
+    mv "$temp" "$state"
+  else
+    rm -f "$temp"
+    return 1
+  fi
+}
+
+{{ range $pending -}}
+seed_secure_dns {{ index . 0 | quote }} {{ index . 1 | quote }}
+{{ end -}}
+{{ end -}}

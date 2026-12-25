@@ -127,6 +127,27 @@ if ($Machine -ne 'gaming') {
         Write-Warning 'Review your Git ignore file. Existing settings were kept.'
     }
 }
+# Start Chrome with secure DNS set to Cloudflare. A policy would lock the
+# setting, so seed Chrome's own file and never replace an existing choice.
+# Insert text instead of re-serialising JSON that belongs to Chrome.
+if ($apply -and $Machine -ne 'work') {
+    $chromeState = Join-Path $env:LOCALAPPDATA 'Google/Chrome/User Data/Local State'
+    # Chrome creates this file the first time it opens.
+    if (Test-Path -LiteralPath $chromeState -PathType Leaf) {
+        $json = [IO.File]::ReadAllText($chromeState)
+        if ($json -notmatch '"dns_over_https"\s*:') {
+            if (Get-Process -Name chrome -ErrorAction SilentlyContinue) {
+                Write-Warning 'Quit Chrome, including its tray icon, then run apply to set its secure DNS to Cloudflare.'
+            } elseif ($json -match '^\s*\{\s*"') {
+                Write-Host 'Setting Chrome secure DNS to Cloudflare'
+                $dns = '{"dns_over_https":{"mode":"secure","templates":"https://chrome.cloudflare-dns.com/dns-query"},'
+                [IO.File]::WriteAllText($chromeState, $dns + $json.Substring($json.IndexOf('{') + 1))
+            } else {
+                Write-Warning 'Chrome settings were not recognised. Set secure DNS in Chrome.'
+            }
+        }
+    }
+}
 if ($apply -and $Machine -ne 'gaming') {
     & (Join-Path $PSScriptRoot 'flow-icons.ps1') -Machine $Machine -Vault $Vault
 }

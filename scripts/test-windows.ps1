@@ -101,6 +101,15 @@ function winget {
         if (!$seen.ContainsKey('cancel')) { $seen[$package] = $true }
     } else { throw 'Unexpected WinGet operation.' }
 }
+function Get-Process($Name) {
+    if ($Name -ne 'chrome') { throw 'Unexpected process lookup.' }
+    if ($seen.ContainsKey('chromeOpen')) { return @{Name='chrome'} }
+}
+$chromeState = Join-Path $root 'Google/Chrome/User Data/Local State'
+function Set-ChromeState($Text) {
+    New-Item -ItemType Directory -Force -Path (Split-Path $chromeState) | Out-Null
+    [IO.File]::WriteAllText($chromeState, $Text)
+}
 try {
     $work = @(& $scriptPath plan -Machine work)
     $gaming = @(& $scriptPath plan -Machine gaming)
@@ -115,6 +124,26 @@ try {
     & $scriptPath status
     if ($events.Count -ne $gaming.Count) { throw 'Repeated install or skipped app.' }
     if ($downloads.Count -or (Test-Path $flow)) { throw 'Gaming installed editor assets.' }
+    if (Test-Path -LiteralPath $chromeState) { throw 'Created Chrome settings before Chrome.' }
+    $fresh = '{"browser":{"id":12345678901234567890},"os":"x"}'
+    Set-ChromeState $fresh
+    $seen['chromeOpen'] = $true
+    & $scriptPath apply
+    if ([IO.File]::ReadAllText($chromeState) -cne $fresh) { throw 'Edited Chrome settings while Chrome was open.' }
+    $seen.Remove('chromeOpen')
+    & $scriptPath status
+    if ([IO.File]::ReadAllText($chromeState) -cne $fresh) { throw 'Status edited Chrome settings.' }
+    & $scriptPath apply
+    $seeded = [IO.File]::ReadAllText($chromeState)
+    $dns = ($seeded | ConvertFrom-Json).dns_over_https
+    if ($dns.mode -cne 'secure' -or $dns.templates -cne 'https://chrome.cloudflare-dns.com/dns-query') { throw 'Missing secure DNS.' }
+    if (!$seeded.EndsWith($fresh.Substring(1))) { throw 'Changed other Chrome settings.' }
+    & $scriptPath apply
+    if ([IO.File]::ReadAllText($chromeState) -cne $seeded) { throw 'Repeated the secure DNS edit.' }
+    $chosen = '{"dns_over_https":{"mode":"off","templates":""}}'
+    Set-ChromeState $chosen
+    & $scriptPath apply
+    if ([IO.File]::ReadAllText($chromeState) -cne $chosen) { throw 'Replaced a secure DNS choice.' }
     $seen.Remove('Overwolf.CurseForge')
     $seen['cancel'] = $true
     try { & $scriptPath apply; throw 'Accepted an incomplete install.' }
@@ -154,8 +183,10 @@ try {
         foreach ($app in 'Valve.Steam','Overwolf.CurseForge') { $seen.Remove($app) }
         Remove-Item -LiteralPath (Join-Path $battlePath 'Battle.net Launcher.exe')
         $beforeWork = $events.Count
+        Set-ChromeState $fresh
         & $scriptPath init -Machine work
         & $scriptPath apply
+        if ([IO.File]::ReadAllText($chromeState) -cne $fresh) { throw 'Work changed Chrome DNS.' }
         $oldComputer = $env:COMPUTERNAME
         $oldService = $env:OP_SERVICE_ACCOUNT_TOKEN
         $oldToken = $env:GH_TOKEN
