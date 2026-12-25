@@ -392,6 +392,21 @@ if [[ "$(uname -s)" == "Darwin" ]]; then
   else
     pass "CleanShot X menu bar icon is kept"
   fi
+  if [[ "$(defaults read com.superlogical.rex Workspace.appIconVisibility 2>/dev/null)" == "dockOnly" ]]; then
+    pass "Rex menu bar icon is off"
+  else
+    warn "Rex menu bar icon is not off; run: defaults write com.superlogical.rex Workspace.appIconVisibility -string dockOnly"
+  fi
+{{- if eq .machineType "personal" }}
+  # macOS makes you approve this service by hand. Without it Sensei has no data.
+  if [[ ! -d "/Applications/Sensei.app" ]]; then
+    warn "Sensei is not installed; run: chezmoi apply"
+  elif launchctl print system/org.cindori.Sensei.Daemon >/dev/null 2>&1; then
+    pass "Sensei background service is allowed"
+  else
+    warn "Sensei has no live data; open Sensei, then turn it on in System Settings > General > Login Items & Extensions"
+  fi
+{{- end }}
   if pgrep -xq Sip; then
     pass "Sip is running in the menu bar"
   else

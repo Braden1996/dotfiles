@@ -15,7 +15,7 @@ write_app_default() {
 
   case "$type" in
     bool) if [[ "$value" == "true" ]]; then expected="1"; else expected="0"; fi ;;
-    data) ;;
+    data | string) ;;
     *)
       echo "Unsupported defaults type: $type" >&2
       exit 1
@@ -39,6 +39,8 @@ write_app_default() {
 write_app_default com.macpaw.CleanMyMac-setapp MenuAppEnabled bool false
 write_app_default com.setapp.DesktopClient EnableLauncher bool false
 write_app_default dev.kdrag0n.MacVirt global_showMenubarExtra bool false
+# Rex reads this when it starts.
+write_app_default com.superlogical.rex Workspace.appIconVisibility string dockOnly
 
 # Keep these two in the menu bar. Sip has no setting that hides its icon.
 write_app_default com.getcleanshot.app-setapp showMenuBarIcon bool true
@@ -51,5 +53,16 @@ write_app_default com.getcleanshot.app-setapp analyticsAllowed bool false
 write_app_default dev.kdrag0n.MacVirt SUSendProfileInfo bool false
 write_app_default com.apple.AdLib allowApplePersonalizedAdvertising bool false
 
+{{ if eq .machineType "personal" -}}
+# Sensei keeps its menu bar layout as one JSON string. Start a new Mac with the
+# managed layout: Combined menu bar item with all linked resource panels enabled.
+# Never replace a layout you have edited since.
+sensei_layout="{{ .chezmoi.homeDir }}/.config/sensei/monitor.json"
+if [[ -r "$sensei_layout" ]] && ! defaults read org.cindori.Sensei monitorSettings >/dev/null 2>&1; then
+  echo "Setting Sensei to its Combined menu bar panel and linked resource panels"
+  defaults write org.cindori.Sensei monitorSettings -string "$(/usr/bin/plutil -convert json -o - "$sensei_layout")"
+fi
+
+{{ end -}}
 echo "App menu bar and privacy preferences are configured."
 {{ end -}}

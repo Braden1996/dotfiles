@@ -53,6 +53,7 @@ cask "battle-net" unless File.file?("/Applications/Battle.net.app/Contents/Info.
 cask "curseforge" unless File.file?("/Applications/CurseForge.app/Contents/Info.plist") && !File.directory?("#{ENV.fetch('HOMEBREW_PREFIX', '/opt/homebrew')}/Caskroom/curseforge")
 cask "discord"
 cask "mullvad-vpn"
+cask "sensei"
 cask "signal"
 cask "steam" unless File.file?("/Applications/Steam.app/Contents/Info.plist") && !File.directory?("#{ENV.fetch('HOMEBREW_PREFIX', '/opt/homebrew')}/Caskroom/steam")
 {{- end }}

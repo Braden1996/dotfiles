@@ -178,7 +178,7 @@ The lists use the package names from the [Brewfile](dot_config/homebrew/Brewfile
 | Both · command line | `bat`, `chezmoi`, `eza`, `fish`, `fzf`, `gh`, `git`, `jq`, `mise`, `neovim`, `ripgrep`, `starship`, `yazi`, `zoxide` |
 | Both · apps and fonts | `1password`, `1password-cli`, `antigravity-cli`, `blender`, `claude`, `claude-code`, `cursor`, `font-atkinson-hyperlegible`, `font-fira-code-nerd-font`, `google-chrome`, `grok-bot`, `linear`, `notion`, `orbstack`, `raycast`, `rex-app`, `setapp`, `slack`, `t3-code`, `thebrowsercompany-dia`, `zed` |
 | Both · mise runtimes | `node 22`, `python 3.14.4` |
-| Personal only | `battle-net`, `curseforge`, `discord`, `mullvad-vpn`, `signal`, `steam` |
+| Personal only | `battle-net`, `curseforge`, `discord`, `mullvad-vpn`, `sensei`, `signal`, `steam` |
 | Work only | — |
 
 ### Windows packages
@@ -207,7 +207,7 @@ The lists use the package names from the [Brewfile](dot_config/homebrew/Brewfile
 | --- | --- | --- |
 | Both Macs | App Store | Apple Developer, Xcode |
 | Personal Mac | App Store | BrightIntosh, RocketSim, Spark Desktop |
-| Both Macs | Setapp | CleanMyMac, CleanShot X, iStat Menus, Sip, TablePlus |
+| Both Macs | Setapp | CleanMyMac, CleanShot X, Sip, TablePlus |
 | Personal Mac and personal or gaming PC | Battle.net | Warcraft III, World of Warcraft |
 | Personal Mac | Original installer | Fizzwick’s Compass |
 

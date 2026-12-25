@@ -1,0 +1,1055 @@
+{
+    "panelStore": {
+        "enabledIds": [
+            "94A0398E-9C09-48C2-A724-C287044F3CFF",
+            "37331FA5-514F-4D79-BB5B-47A47DEC7F49",
+            "DB3419A5-027F-46C4-BCB8-29321FDFBFA1",
+            "298325D2-DF7A-4DE6-BF5E-183A00C96C5C",
+            "7DFC93C3-E89F-4980-8C16-042DB2ED3BCA",
+            "3234CC31-5B2B-479B-BD6E-CE620A6F6545",
+            "F773C5A5-F11E-443C-8ED5-56A17D32BC11"
+        ],
+        "panels": [
+            {
+                "customName": "",
+                "id": "94A0398E-9C09-48C2-A724-C287044F3CFF",
+                "kind": "combined",
+                "widgetStore": {
+                    "panelWidgets": [
+                        {
+                            "kind": "cpuUsage",
+                            "widget": {
+                                "id": "DD4C604F-4FB5-48F6-913B-CFDDFD18825D",
+                                "kind": "cpuUsage",
+                                "linkedPanel": "37331FA5-514F-4D79-BB5B-47A47DEC7F49",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "cpuUserUsage",
+                                            [],
+                                            "cpuUsage",
+                                            [],
+                                            "cpuSystemUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "ramUsage",
+                            "widget": {
+                                "id": "ACF286E4-D0D5-494B-91D4-C372C5E43A2C",
+                                "kind": "ramUsage",
+                                "linkedPanel": "DB3419A5-027F-46C4-BCB8-29321FDFBFA1",
+                                "model": {
+                                    "context": "panel",
+                                    "detailed": false,
+                                    "statistics": {
+                                        "entries": [
+                                            "memoryPressure",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "gpuUsage",
+                            "widget": {
+                                "id": "C099EF78-7618-45F9-BC3C-A184085734AF",
+                                "kind": "gpuUsage",
+                                "linkedPanel": "37331FA5-514F-4D79-BB5B-47A47DEC7F49",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "gpuMemoryUsage",
+                                            [],
+                                            "gpuUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "storageUsage",
+                            "widget": {
+                                "id": "FF85ED38-3FB8-413C-BF2A-3607DA604079",
+                                "kind": "storageUsage",
+                                "linkedPanel": "298325D2-DF7A-4DE6-BF5E-183A00C96C5C",
+                                "model": {
+                                    "context": "panel",
+                                    "showVolumes": false,
+                                    "statistics": {
+                                        "entries": [
+                                            "storageUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "networkService",
+                            "widget": {
+                                "id": "2F79D7F1-8D7B-4E6D-B1C7-79A774301367",
+                                "kind": "networkService",
+                                "linkedPanel": "3234CC31-5B2B-479B-BD6E-CE620A6F6545",
+                                "model": {
+                                    "context": "panel",
+                                    "detailed": false,
+                                    "statistics": {
+                                        "entries": [
+                                            "networkService",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "fanSensor",
+                            "widget": {
+                                "id": "F8FD79D1-1540-481D-849E-F17CE33BFB14",
+                                "kind": "fanSensor",
+                                "linkedPanel": "7DFC93C3-E89F-4980-8C16-042DB2ED3BCA",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "fanSpeed",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "temperatureSensor",
+                            "widget": {
+                                "id": "6BD8F686-8F0D-449D-8BDE-D745B5F26318",
+                                "kind": "temperatureSensor",
+                                "linkedPanel": "7DFC93C3-E89F-4980-8C16-042DB2ED3BCA",
+                                "model": {
+                                    "context": "panel",
+                                    "filter": true,
+                                    "statistics": {
+                                        "entries": [
+                                            "cpuGroupTemperatureSensor",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "batteryUsage",
+                            "widget": {
+                                "id": "536FD4A5-F908-4DEA-97BC-3470E28CC505",
+                                "kind": "batteryUsage",
+                                "linkedPanel": "F773C5A5-F11E-443C-8ED5-56A17D32BC11",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "batteryCharge",
+                                            [],
+                                            "batteryHealth",
+                                            [],
+                                            "batteryCycles",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "shortcuts",
+                            "widget": {
+                                "id": "1DF43E7D-9354-4BA5-9B31-574F315FDE60",
+                                "kind": "shortcuts",
+                                "model": {
+                                    "center": false,
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": []
+                                    },
+                                    "urls": [
+                                        {
+                                            "id": "546C9146-C1A6-43F9-A13F-94E4A7FA9723",
+                                            "url": "file:///Applications/Sensei.app/"
+                                        },
+                                        {
+                                            "id": "8263A85F-8253-46DC-97C3-C90730D8AC5E",
+                                            "url": "file:///System/Applications/Utilities/Activity%20Monitor.app/"
+                                        },
+                                        {
+                                            "id": "70BA1397-74C2-4C94-BEAF-CDA8153B7385",
+                                            "url": "file:///System/Applications/Utilities/Console.app/"
+                                        },
+                                        {
+                                            "id": "96C91CB4-CD81-47DB-B136-22D21EF40FC2",
+                                            "url": "file:///System/Applications/Utilities/Terminal.app/"
+                                        },
+                                        {
+                                            "id": "96218713-A527-40B2-B885-3F036B53C9E1",
+                                            "url": "file:///System/Applications/Utilities/System%20Information.app/"
+                                        },
+                                        {
+                                            "id": "939EE31E-52C3-44DB-A6D5-DA65E510689B",
+                                            "url": "file:///System/Applications/System%20Settings.app/"
+                                        }
+                                    ]
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": false
+                                }
+                            }
+                        }
+                    ],
+                    "statusWidgets": [
+                        {
+                            "kind": "cpuUsage",
+                            "widget": {
+                                "id": "A34B4BF2-B0BF-49BF-B850-F8AF7ED72B38",
+                                "kind": "cpuUsage",
+                                "linkedPanel": "37331FA5-514F-4D79-BB5B-47A47DEC7F49",
+                                "model": {
+                                    "context": "status",
+                                    "statistics": {
+                                        "entries": [
+                                            "cpuSystemUsage",
+                                            [],
+                                            "cpuUserUsage",
+                                            [],
+                                            "cpuUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "ramUsage",
+                            "widget": {
+                                "id": "52089E69-3E5B-4472-87AE-25F7D887E651",
+                                "kind": "ramUsage",
+                                "linkedPanel": "DB3419A5-027F-46C4-BCB8-29321FDFBFA1",
+                                "model": {
+                                    "context": "status",
+                                    "statistics": {
+                                        "entries": [
+                                            "memoryPressure",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "storageUsage",
+                            "widget": {
+                                "id": "3F4C50D8-EFA0-48A2-9FEF-75C691BE2BF6",
+                                "kind": "storageUsage",
+                                "linkedPanel": "298325D2-DF7A-4DE6-BF5E-183A00C96C5C",
+                                "model": {
+                                    "context": "status",
+                                    "showVolumes": false,
+                                    "statistics": {
+                                        "entries": [
+                                            "storageUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "temperatureSensor",
+                            "widget": {
+                                "id": "F6A249B3-7EBA-4E2D-AE8A-431DDFDBBCCD",
+                                "kind": "temperatureSensor",
+                                "linkedPanel": "7DFC93C3-E89F-4980-8C16-042DB2ED3BCA",
+                                "model": {
+                                    "context": "status",
+                                    "filter": true,
+                                    "statistics": {
+                                        "entries": [
+                                            "cpuGroupTemperatureSensor",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "customName": "",
+                "id": "37331FA5-514F-4D79-BB5B-47A47DEC7F49",
+                "kind": "cpuGpu",
+                "widgetStore": {
+                    "panelWidgets": [
+                        {
+                            "kind": "cpuUsage",
+                            "widget": {
+                                "id": "EABB3DFB-E68C-4DB1-B99F-71541430C54E",
+                                "kind": "cpuUsage",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "cpuUsage",
+                                            [],
+                                            "cpuUserUsage",
+                                            [],
+                                            "cpuSystemUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "cpuCores",
+                            "widget": {
+                                "id": "BA2484F3-DB79-4CDC-96E2-4811736092C4",
+                                "kind": "cpuCores",
+                                "model": {
+                                    "context": "panel",
+                                    "showValue": false,
+                                    "statistics": {
+                                        "entries": [
+                                            "cpuCore",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "processUsage",
+                            "widget": {
+                                "id": "A413AE06-00AC-401B-9FC1-A017F335D717",
+                                "kind": "processUsage",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "processCPUUsage",
+                                            [
+                                                2,
+                                                7,
+                                                8,
+                                                6,
+                                                9,
+                                                3,
+                                                5,
+                                                1,
+                                                4,
+                                                0
+                                            ]
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "gpuUsage",
+                            "widget": {
+                                "id": "7CF7E412-57F8-4EDA-B073-DAFE6BC4295E",
+                                "kind": "gpuUsage",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "gpuMemoryUsage",
+                                            [],
+                                            "gpuUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ],
+                    "statusWidgets": [
+                        {
+                            "kind": "processUsage",
+                            "widget": {
+                                "id": "E016C9FC-6D2D-413A-82FB-DE18382587DB",
+                                "kind": "processUsage",
+                                "model": {
+                                    "context": "status",
+                                    "statistics": {
+                                        "entries": [
+                                            "processCPUUsage",
+                                            [
+                                                1,
+                                                6,
+                                                9,
+                                                5,
+                                                8,
+                                                4,
+                                                7,
+                                                0,
+                                                2,
+                                                3
+                                            ]
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "cpuUsage",
+                            "widget": {
+                                "id": "62902684-8C5B-439D-8598-B8658AD8A84C",
+                                "kind": "cpuUsage",
+                                "model": {
+                                    "context": "status",
+                                    "statistics": {
+                                        "entries": [
+                                            "cpuUsage",
+                                            [],
+                                            "cpuUserUsage",
+                                            [],
+                                            "cpuSystemUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "gpuUsage",
+                            "widget": {
+                                "id": "5BA49B73-8E10-45A0-A0B4-3D7A09E7AA3A",
+                                "kind": "gpuUsage",
+                                "model": {
+                                    "context": "status",
+                                    "statistics": {
+                                        "entries": [
+                                            "gpuMemoryUsage",
+                                            [],
+                                            "gpuUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "customName": "",
+                "id": "DB3419A5-027F-46C4-BCB8-29321FDFBFA1",
+                "kind": "memory",
+                "widgetStore": {
+                    "panelWidgets": [
+                        {
+                            "kind": "ramUsage",
+                            "widget": {
+                                "id": "1DCAD65D-EE37-4C65-8741-6CD11F20A59C",
+                                "kind": "ramUsage",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "memorySwapFile",
+                                            [],
+                                            "ramActive",
+                                            [],
+                                            "ramCompressed",
+                                            [],
+                                            "ramAvailable",
+                                            [],
+                                            "memoryPressure",
+                                            [],
+                                            "ramWired",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "processUsage",
+                            "widget": {
+                                "id": "EF0CEFFC-CD9F-4ABF-862D-C0F978369662",
+                                "kind": "processUsage",
+                                "model": {
+                                    "context": "panel",
+                                    "kind": "ram",
+                                    "statistics": {
+                                        "entries": [
+                                            "processRAMUsage",
+                                            [
+                                                1,
+                                                4,
+                                                0,
+                                                2,
+                                                3,
+                                                6,
+                                                7,
+                                                8,
+                                                9,
+                                                5
+                                            ]
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "shortcuts",
+                            "widget": {
+                                "id": "8FDB9366-A827-437D-ABCE-ED3FBBA7F951",
+                                "kind": "shortcuts",
+                                "model": {
+                                    "center": false,
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": []
+                                    },
+                                    "urls": [
+                                        {
+                                            "id": "124375BE-63BA-4FA4-B38E-40682764589B",
+                                            "url": "file:///Applications/Sensei.app/"
+                                        },
+                                        {
+                                            "id": "2A2B9D35-B775-416E-935A-7C6FEF3FAA17",
+                                            "url": "file:///System/Applications/Utilities/Activity%20Monitor.app/"
+                                        },
+                                        {
+                                            "id": "56D052A2-0C45-42BD-8DA4-33A89380C830",
+                                            "url": "file:///System/Applications/Utilities/Console.app/"
+                                        },
+                                        {
+                                            "id": "EB5215A4-A453-4D3B-AE13-EB298E0DE8C8",
+                                            "url": "file:///System/Applications/Utilities/Terminal.app/"
+                                        },
+                                        {
+                                            "id": "45CBE8FF-93A1-48AF-9CE9-DA12ABB2D740",
+                                            "url": "file:///System/Applications/Utilities/System%20Information.app/"
+                                        },
+                                        {
+                                            "id": "08B3B130-4F71-4C32-89BD-616A7D0AD6E6",
+                                            "url": "file:///System/Applications/System%20Settings.app/"
+                                        }
+                                    ]
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": false
+                                }
+                            }
+                        }
+                    ],
+                    "statusWidgets": [
+                        {
+                            "kind": "ramUsage",
+                            "widget": {
+                                "id": "09960CD8-2016-4A1E-8C7B-20780DF375EB",
+                                "kind": "ramUsage",
+                                "model": {
+                                    "context": "status",
+                                    "statistics": {
+                                        "entries": [
+                                            "memoryPressure",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "customName": "",
+                "id": "298325D2-DF7A-4DE6-BF5E-183A00C96C5C",
+                "kind": "storage",
+                "widgetStore": {
+                    "panelWidgets": [
+                        {
+                            "kind": "storageUsage",
+                            "widget": {
+                                "id": "5096C235-6007-4490-BD9C-E5020E0C6D20",
+                                "kind": "storageUsage",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "storageUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ],
+                    "statusWidgets": [
+                        {
+                            "kind": "storageUsage",
+                            "widget": {
+                                "id": "0A1A2D3D-75ED-4C7F-8E79-0D61BF0E0B32",
+                                "kind": "storageUsage",
+                                "model": {
+                                    "context": "status",
+                                    "statistics": {
+                                        "entries": [
+                                            "storageUsage",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "customName": "",
+                "id": "7DFC93C3-E89F-4980-8C16-042DB2ED3BCA",
+                "kind": "sensors",
+                "widgetStore": {
+                    "panelWidgets": [
+                        {
+                            "kind": "fanSensor",
+                            "widget": {
+                                "id": "CCA82FA0-6FEE-46F0-AEFE-AFA307A8280F",
+                                "kind": "fanSensor",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "fanSpeed",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "temperatureSensor",
+                            "widget": {
+                                "id": "1D11F367-ED9C-4923-942F-C074B0544EBB",
+                                "kind": "temperatureSensor",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "ambientGroupTemperatureSensor",
+                                            [],
+                                            "screenGroupTemperatureSensor",
+                                            [],
+                                            "opticalDriveGroupTemperatureSensor",
+                                            [],
+                                            "palmRestGroupTemperatureSensor",
+                                            [],
+                                            "thunderboltGroupTemperatureSensor",
+                                            [],
+                                            "enclosureGroupTemperatureSensor",
+                                            [],
+                                            "logicBoardGroupTemperatureSensor",
+                                            [],
+                                            "batteryGroupTemperatureSensor",
+                                            [],
+                                            "storageGroupTemperatureSensor",
+                                            [],
+                                            "cpuGroupTemperatureSensor",
+                                            [],
+                                            "memoryGroupTemperatureSensor",
+                                            [],
+                                            "airportGroupTemperatureSensor",
+                                            [],
+                                            "gpuGroupTemperatureSensor",
+                                            [],
+                                            "socGroupTemperatureSensor",
+                                            [],
+                                            "psuGroupTemperatureSensor",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ],
+                    "statusWidgets": [
+                        {
+                            "kind": "temperatureSensor",
+                            "widget": {
+                                "id": "AE273879-EC5B-47EE-ABAB-1A866CDB88FB",
+                                "kind": "temperatureSensor",
+                                "model": {
+                                    "context": "status",
+                                    "filter": true,
+                                    "statistics": {
+                                        "entries": [
+                                            "cpuGroupTemperatureSensor",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "customName": "",
+                "id": "3234CC31-5B2B-479B-BD6E-CE620A6F6545",
+                "kind": "network",
+                "widgetStore": {
+                    "panelWidgets": [
+                        {
+                            "kind": "networkService",
+                            "widget": {
+                                "id": "1955938F-9E27-4FC6-A25D-EE8C8F3E328F",
+                                "kind": "networkService",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "networkService",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "networkInterface",
+                            "widget": {
+                                "id": "8D7E35CF-1B1E-4D50-94C2-6B3295CCA974",
+                                "kind": "networkInterface",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "networkInterface",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ],
+                    "statusWidgets": [
+                        {
+                            "kind": "networkService",
+                            "widget": {
+                                "id": "B7DBB624-7F78-4394-97AE-91F3D34092EA",
+                                "kind": "networkService",
+                                "model": {
+                                    "context": "status",
+                                    "statistics": {
+                                        "entries": [
+                                            "networkService",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ]
+                }
+            },
+            {
+                "customName": "",
+                "id": "F773C5A5-F11E-443C-8ED5-56A17D32BC11",
+                "kind": "power",
+                "widgetStore": {
+                    "panelWidgets": [
+                        {
+                            "kind": "batteryUsage",
+                            "widget": {
+                                "id": "37E331F1-4A36-4A93-990F-2E016FACF560",
+                                "kind": "batteryUsage",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "batteryCharge",
+                                            [],
+                                            "batteryCycles",
+                                            [],
+                                            "batteryHealth",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "processUsage",
+                            "widget": {
+                                "id": "CBD0BFC4-B4F0-41CC-A772-7D7DE9265182",
+                                "kind": "processUsage",
+                                "model": {
+                                    "context": "panel",
+                                    "kind": "energy",
+                                    "statistics": {
+                                        "entries": [
+                                            "processEnergyUsage",
+                                            [
+                                                3,
+                                                9,
+                                                5,
+                                                6,
+                                                7,
+                                                8,
+                                                1,
+                                                2,
+                                                0,
+                                                4
+                                            ]
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        },
+                        {
+                            "kind": "uptime",
+                            "widget": {
+                                "id": "0567254C-ADF0-406D-9FF9-EF70F1955E09",
+                                "kind": "uptime",
+                                "model": {
+                                    "context": "panel",
+                                    "statistics": {
+                                        "entries": [
+                                            "uptime",
+                                            [],
+                                            "wakeTime",
+                                            [],
+                                            "wakeReason",
+                                            [],
+                                            "sleepTime",
+                                            [],
+                                            "sleepReason",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ],
+                    "statusWidgets": [
+                        {
+                            "kind": "batteryUsage",
+                            "widget": {
+                                "id": "83C19D38-E410-418C-B6C0-88DBEA03A39D",
+                                "kind": "batteryUsage",
+                                "model": {
+                                    "context": "status",
+                                    "statistics": {
+                                        "entries": [
+                                            "batteryCycles",
+                                            [],
+                                            "batteryHealth",
+                                            [],
+                                            "batteryCharge",
+                                            []
+                                        ]
+                                    }
+                                },
+                                "titleSettings": {
+                                    "customOverride": false,
+                                    "customTitle": "",
+                                    "showTitle": true
+                                }
+                            }
+                        }
+                    ]
+                }
+            }
+        ]
+    },
+    "panelStyle": {
+        "animate": true,
+        "appearance": {
+            "mode": "system",
+            "theme": "macOS"
+        },
+        "shape": "rounded",
+        "titleAlignment": "leading"
+    },
+    "statusStyle": {
+        "animate": false
+    },
+    "version": 2
+}

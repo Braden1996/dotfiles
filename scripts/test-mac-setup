@@ -116,6 +116,9 @@ store="$TEST_LOG.defaults/$2.$3"
 mkdir -p "$TEST_LOG.defaults"
 if [[ $1 == read ]]; then
   cat "$store" 2>/dev/null
+elif [[ $4 == -string ]]; then
+  echo "write $2 $3" >>"$TEST_LOG"
+  echo "$5" >"$store"
 elif [[ $4 == -data ]]; then
   echo "write $2 $3" >>"$TEST_LOG"
   echo "{length = 5, bytes = 0x$5}" >"$store"
@@ -129,10 +132,23 @@ if [[ "$(uname -s)" == Darwin ]]; then
 	render run_onchange_after_21-app-preferences.sh.tmpl preferences
 	: >"$TEST_LOG"
 	PATH="$root/bin:/usr/bin:/bin" bash "$root/preferences" >/dev/null
-	[[ $(grep -c '^write' "$TEST_LOG") == 8 ]]
+	[[ $(grep -c '^write' "$TEST_LOG") == 9 ]]
 	[[ $(cat "$TEST_LOG.defaults/com.getcleanshot.app-setapp.showMenuBarIcon") == 1 ]]
+	[[ $(cat "$TEST_LOG.defaults/com.superlogical.rex.Workspace.appIconVisibility") == dockOnly ]]
 	: >"$TEST_LOG"
 	PATH="$root/bin:/usr/bin:/bin" bash "$root/preferences" >/dev/null
 	[[ ! -s "$TEST_LOG" ]]
+
+	# A new personal Mac gets the Sensei layout once. An edited layout stays.
+	mkdir -p "$HOME/.config/sensei"
+	cp dot_config/sensei/monitor.json "$HOME/.config/sensei/monitor.json"
+	printf '[data]\nmachineType = "personal"\ndockTestModel = "fixture"\ndisplayManagerModel = "fixture"\n' >"$root/config.toml"
+	render run_onchange_after_21-app-preferences.sh.tmpl preferences
+	PATH="$root/bin:/usr/bin:/bin" bash "$root/preferences" >/dev/null
+	sensei="$TEST_LOG.defaults/org.cindori.Sensei.monitorSettings"
+	jq -e '.panelStore as $p | ([$p.panels[] | select(.id | IN($p.enabledIds[])) | .kind] | sort) == ["combined","cpuGpu","memory","network","power","sensors","storage"] and ([($p.panels[] | select(.kind == "combined") | .widgetStore.panelWidgets[] | .widget.linkedPanel // empty)] | all(IN($p.enabledIds[])))' "$sensei" >/dev/null
+	echo edited >"$sensei"
+	PATH="$root/bin:/usr/bin:/bin" bash "$root/preferences" >/dev/null
+	[[ $(cat "$sensei") == edited ]]
 fi
 echo "Mac setup tests passed."

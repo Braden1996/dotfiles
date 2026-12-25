@@ -29,7 +29,7 @@ check_app() {
 echo "Apps still needing attention"
 check_app "App Store" "Apple Developer" "Developer.app" 640199958
 check_app "App Store" "Xcode" "Xcode.app" 497799835
-for name in CleanMyMac "CleanShot X" "iStat Menus" Sip TablePlus; do
+for name in CleanMyMac "CleanShot X" Sip TablePlus; do
   check_app "Setapp" "$name" "Setapp/$name.app"
 done
 {{ if eq .machineType "personal" -}}

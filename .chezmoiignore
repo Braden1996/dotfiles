@@ -16,6 +16,10 @@ windows/**
 .grok/config.toml
 {{ end }}
 
+{{ if not (and (eq .machineType "personal") (eq .chezmoi.os "darwin")) }}
+.config/sensei/**
+{{ end }}
+
 {{ if ne .chezmoi.os "darwin" }}
 Library/**
 .config/ghostty/**
